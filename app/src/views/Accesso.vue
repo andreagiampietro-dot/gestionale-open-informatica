@@ -28,7 +28,7 @@ async function invia() {
       serveCodice.value = true
       return
     }
-    await accedi(r.utente, r.token, password.value)
+    await accedi(r.utente, r.token)
   } catch (e) {
     errore.value = e.message
   } finally {

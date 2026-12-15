@@ -3,7 +3,7 @@
 // Si può ripetere: le righe già importate (stesso id esterno) vengono aggiornate, non duplicate.
 // I campi che si compilano a mano nel gestionale (importo annuo, rinnovo, note) non vengono sovrascritti.
 import * as XLSX from 'xlsx'
-import { righe, salvaMolte, uuid, sincronizza } from './dati.js'
+import { righe, salvaMolte, uuid, sincronizza, idStabile as idStabileBase } from './dati.js'
 
 const FONTE = 'Man Evotech'
 const t = (v) => (v === null || v === undefined || String(v).trim() === '' ? null : String(v).trim())
@@ -31,15 +31,7 @@ function indice(tabella) {
   for (const r of righe(tabella)) if (r.fonte === FONTE && r.id_esterno) m.set(String(r.id_esterno), r)
   return m
 }
-// id stabile derivato dall'id del gestionale Man Evotech: importare due volte non crea doppioni,
-// anche da dispositivi diversi
-async function idStabile(tabella, idm) {
-  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`man-evotech|${tabella}|${idm}`)))
-  h[6] = (h[6] & 0x0f) | 0x50
-  h[8] = (h[8] & 0x3f) | 0x80
-  const x = [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')
-  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`
-}
+const idStabile = (tabella, idm) => idStabileBase('man-evotech', tabella, idm)
 
 function annoDopo(data) {
   if (!data) return null

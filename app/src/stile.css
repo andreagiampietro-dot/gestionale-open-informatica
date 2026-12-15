@@ -25,7 +25,8 @@ h2 { font-size: 16px; margin: 0 0 12px; }
 .segmenti button.attivo { background: var(--blu); color: #fff; }
 .sync { margin-left: auto; font-size: 12px; color: var(--grigio); display: flex; gap: 8px; align-items: center; }
 .pallino { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--verde); }
-.pallino.attesa { background: var(--arancio); } .pallino.errore { background: var(--rosso); }
+.pallino.attesa { background: var(--arancio); } .pallino.locale { background: var(--grigio); }
+.bottone.piccolo { padding: 3px 8px; font-size: 12px; } .pallino.errore { background: var(--rosso); }
 .riquadro { background: #fff; border: 1px solid var(--bordo); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
 .griglia { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .kpi { background: #fff; border: 1px solid var(--bordo); border-radius: 10px; padding: 14px 16px; }

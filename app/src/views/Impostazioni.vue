@@ -1,11 +1,29 @@
 <script setup>
 import { ref } from 'vue'
 import QRCode from 'qrcode'
-import { stato, esci, sincronizza, passwordCambiata, impostazione, salvaImpostazione } from '../lib/dati.js'
+import { stato, esci, sincronizza, impostazione, salvaImpostazione, cambiaPasswordLocale, scollegaServer, blocca } from '../lib/dati.js'
+import { token } from '../lib/api.js'
+import CollegaServer from '../components/CollegaServer.vue'
 import { chiama, indirizzoServer } from '../lib/api.js'
 import { desktop } from '../lib/piattaforma.js'
 import { analizza, importa } from '../lib/importa.js'
 import { analizzaMan, importaMan } from '../lib/importa-man.js'
+
+// --- app Windows: password locale e server
+const pl = ref({ attuale: '', nuova: '', ripeti: '' })
+const msgPl = ref('')
+async function cambiaPl() {
+  msgPl.value = ''
+  if (pl.value.nuova !== pl.value.ripeti) { msgPl.value = 'Le due password non coincidono.'; return }
+  try {
+    await cambiaPasswordLocale(pl.value.attuale, pl.value.nuova)
+    pl.value = { attuale: '', nuova: '', ripeti: '' }
+    msgPl.value = 'Password locale cambiata.'
+  } catch (e) { msgPl.value = e.message }
+}
+async function scollega() {
+  if (confirm('Scollegare il server? I dati restano su questo PC, ma le modifiche non verranno più sincronizzate.')) await scollegaServer()
+}
 
 // --- collegamento rapido
 const linkMan = ref(impostazione('link_man') || '')
@@ -101,7 +119,6 @@ async function cambiaPw() {
   if (pw.value.nuova !== pw.value.ripeti) { msgPw.value = 'Le due password non coincidono.'; return }
   try {
     await chiama('password', { corpo: { attuale: pw.value.attuale, nuova: pw.value.nuova } })
-    await passwordCambiata(pw.value.nuova)
     pw.value = { attuale: '', nuova: '', ripeti: '' }
     msgPw.value = 'Password cambiata. Le altre sessioni sono state chiuse.'
   } catch (e) { msgPw.value = e.message }
@@ -111,13 +128,40 @@ async function cambiaPw() {
 <template>
   <h1>Impostazioni</h1>
   <div class="griglia">
-    <div class="riquadro">
+    <div v-if="!desktop" class="riquadro">
       <h2>Account</h2>
       <p>{{ stato.utente.nome }} · {{ stato.utente.email }}</p>
-      <p class="muto">{{ desktop ? 'App Windows collegata a ' + indirizzoServer() : 'Versione web' }}<br />
-        Revisione dati: {{ stato.rev }} · modifiche da inviare: {{ stato.inUscita.size }}</p>
+      <p class="muto">Versione web · revisione dati {{ stato.rev }} · modifiche da inviare: {{ stato.inUscita.size }}</p>
       <button @click="esci">Esci</button>
     </div>
+
+    <template v-else>
+      <div class="riquadro">
+        <h2>Questo PC</h2>
+        <p>{{ stato.utente.nome }} · dati cifrati sul disco</p>
+        <form class="modulo" @submit.prevent="cambiaPl">
+          <label class="largo">Password locale attuale <input v-model="pl.attuale" type="password" autocomplete="current-password" required /></label>
+          <label>Nuova password <input v-model="pl.nuova" type="password" minlength="8" autocomplete="new-password" required /></label>
+          <label>Ripeti <input v-model="pl.ripeti" type="password" autocomplete="new-password" required /></label>
+          <div class="azioni" style="grid-column:1/-1"><button class="primario">Cambia password locale</button></div>
+        </form>
+        <p v-if="msgPl">{{ msgPl }}</p>
+        <div class="azioni"><button @click="blocca">Blocca ora</button><button class="pericolo" @click="esci">Cancella i dati da questo PC</button></div>
+      </div>
+      <div class="riquadro">
+        <h2>Server (facoltativo)</h2>
+        <template v-if="stato.account">
+          <p>Collegato a <strong>{{ indirizzoServer() }}</strong> come {{ stato.account.email }}.</p>
+          <p class="muto">Revisione dati {{ stato.rev }} · modifiche da inviare: {{ stato.inUscita.size }}</p>
+          <p v-if="stato.erroreSync" class="errore">{{ stato.erroreSync }}</p>
+          <button @click="scollega">Scollega</button>
+        </template>
+        <template v-else>
+          <p class="muto">Stai lavorando solo su questo PC. Collegando il server OVH, i dati vengono inviati e da lì si sincronizzano con la versione web e gli altri PC.</p>
+          <CollegaServer />
+        </template>
+      </div>
+    </template>
 
     <div class="riquadro">
       <h2>Collegamento al gestionale Man Evotech</h2>
@@ -141,7 +185,7 @@ async function cambiaPw() {
 
     <div class="riquadro">
       <h2>Importa dati IT dal gestionale Man Evotech</h2>
-      <p class="muto">Carica l'export IT (commesse, preventivi, fatture). Si può ripetere per aggiornare i dati: importo annuo, rinnovo e note scritti qui non vengono toccati.</p>
+      <p class="muto">Importa prima il gestionale Excel, poi l'export IT (commesse, preventivi, fatture). Si può ripetere per aggiornare i dati: importo annuo, rinnovo e note scritti qui non vengono toccati.</p>
       <input type="file" accept=".xlsx" @change="sceltoMan" />
       <div v-if="anteprimaMan" style="margin-top:12px">
         <p>{{ anteprimaMan.commesse.length }} commesse ({{ anteprimaMan.canoni }} canoni), {{ anteprimaMan.preventivi.length }} preventivi con {{ anteprimaMan.lineePrev.length }} righe,
@@ -152,7 +196,7 @@ async function cambiaPw() {
       <p v-if="msgMan">{{ msgMan }}</p>
     </div>
 
-    <div class="riquadro">
+    <div v-if="token()" class="riquadro">
       <h2>Verifica in due passaggi</h2>
       <template v-if="stato.utente.totp">
         <p>Attiva. Per disattivarla inserisci un codice dell'app.</p>
@@ -171,8 +215,8 @@ async function cambiaPw() {
       <p v-if="msgTotp">{{ msgTotp }}</p>
     </div>
 
-    <div class="riquadro">
-      <h2>Cambia password</h2>
+    <div v-if="token()" class="riquadro">
+      <h2>{{ desktop ? 'Cambia password del server' : 'Cambia password' }}</h2>
       <form class="modulo" @submit.prevent="cambiaPw">
         <label class="largo">Password attuale <input v-model="pw.attuale" type="password" autocomplete="current-password" required /></label>
         <label>Nuova (min. 12 caratteri) <input v-model="pw.nuova" type="password" minlength="12" autocomplete="new-password" required /></label>

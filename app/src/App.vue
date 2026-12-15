@@ -4,6 +4,7 @@ import { stato, impostaProvenienza, sincronizza, blocca, impostazione } from './
 import { desktop, apriLink } from './lib/piattaforma.js'
 import Accesso from './views/Accesso.vue'
 import Sblocco from './views/Sblocco.vue'
+import PrimoAvvio from './views/PrimoAvvio.vue'
 
 const opzioni = [
   ['Tutti', 'Tutti'],
@@ -12,6 +13,7 @@ const opzioni = [
   ['Entrambi', 'Entrambi'],
 ]
 const statoSync = computed(() => {
+  if (desktop && !stato.account) return { classe: 'locale', testo: 'Solo su questo PC' }
   if (stato.erroreSync) return { classe: 'errore', testo: stato.online ? stato.erroreSync : 'Non in linea' }
   if (stato.sincronizzando) return { classe: 'attesa', testo: 'Sincronizzazione…' }
   if (stato.inUscita.size) return { classe: 'attesa', testo: `${stato.inUscita.size} modifiche da inviare` }
@@ -21,6 +23,7 @@ const statoSync = computed(() => {
 
 <template>
   <div v-if="!stato.pronto" class="accesso"><p class="muto">Caricamento…</p></div>
+  <PrimoAvvio v-else-if="stato.primoAvvio" />
   <Sblocco v-else-if="stato.bloccato" />
   <Accesso v-else-if="!stato.utente" />
   <div v-else class="app">
@@ -48,7 +51,8 @@ const statoSync = computed(() => {
         </div>
         <div class="sync" :title="stato.erroreSync || ''">
           <span class="pallino" :class="statoSync.classe"></span>{{ statoSync.testo }}
-          <button class="piccolo" :disabled="stato.sincronizzando" @click="sincronizza().catch(() => {})">Sincronizza</button>
+          <router-link v-if="desktop && !stato.account" to="/impostazioni" class="bottone piccolo">Collega server</router-link>
+          <button v-else class="piccolo" :disabled="stato.sincronizzando" @click="sincronizza().catch(() => {})">Sincronizza</button>
         </div>
       </div>
       <div class="contenuto"><router-view :key="$route.fullPath" /></div>

@@ -111,13 +111,19 @@ Ripristino: `openssl enc -d -aes-256-cbc -pbkdf2 -pass file:... -in FILE | gunzi
 
 ## 8. App Windows
 
-Scarica l'installer da *Actions → App Windows* (artefatto **gestionale-windows**) o dalle Release, installalo e
-al primo avvio inserisci l'indirizzo `https://gestionale.openinformatica.eu` con le stesse credenziali del web.
+L'app funziona anche **senza server**: si può installare subito, prima di tutto il resto.
 
-- A ogni apertura, e dopo 15 minuti di inattività, l'app chiede la password: funziona anche senza internet.
-- I dati sul PC sono cifrati con una chiave derivata dalla password. Se cambi la password dal web,
-  sul PC continua a valere quella vecchia finché non la cambi anche dall'app o rifai l'accesso.
-- Le modifiche fatte senza internet vengono inviate al server appena torna la connessione.
+1. Scarica l'installer da *Actions → App Windows* (artefatto **gestionale-windows**) o dalle Release e installalo.
+2. Al primo avvio scegli il tuo nome e una **password locale**: serve ad aprire l'app e cifra i dati sul disco.
+   Se la dimentichi i dati locali non si recuperano (si ricomincia da zero, e se il server era collegato li si riscarica).
+3. Lavora e importa gli Excel direttamente nell'app (Impostazioni). Prima il gestionale Excel, poi l'export Man Evotech.
+4. Quando il server è pronto: **Impostazioni → Server → Collega e sincronizza** con indirizzo, email e password del server
+   (più il codice a 6 cifre se hai attivato la verifica in due passaggi). Tutto ciò che hai fatto sul PC viene inviato.
+
+- A ogni apertura, e dopo 15 minuti di inattività, l'app chiede la password locale: funziona anche senza internet.
+- La password locale e quella del server sono indipendenti; si cambiano da Impostazioni.
+- Le importazioni usano codici fissi ricavati dal file d'origine: importare lo stesso file sul PC e sul web non crea doppioni.
+  Importa però sempre prima il gestionale Excel e poi l'export Man Evotech.
 
 ## 9. Aggiornamenti
 

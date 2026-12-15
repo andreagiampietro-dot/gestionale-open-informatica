@@ -12,7 +12,9 @@ export const stato = reactive({
   pronto: false,
   utente: null,
   bloccato: false, // app Windows: dati locali presenti ma serve la password per aprirli
+  primoAvvio: false, // app Windows: nessun profilo locale ancora creato
   emailBloccata: '',
+  account: null, // app Windows: account del server collegato (null = solo su questo PC)
   tabelle: Object.fromEntries(Object.keys(COLONNE).map((t) => [t, {}])), // tabella -> { id -> riga }
   rev: 0,
   inUscita: new Set(), // "tabella|id"
@@ -45,12 +47,21 @@ export function uuid() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
+/** Id stabile ricavato da un testo (es. origine + codice): la stessa riga importata su dispositivi diversi ha lo stesso id. */
+export async function idStabile(...parti) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(parti.join('|'))))
+  h[6] = (h[6] & 0x0f) | 0x50
+  h[8] = (h[8] & 0x3f) | 0x80
+  const x = [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`
+}
+
 export function impostaProvenienza(p) {
   stato.provenienza = p
   localStorage.setItem('gestionale.provenienza', p)
 }
 
-/** Avvio: apre l'archivio locale; sul web riprende la sessione, nell'app Windows chiede lo sblocco. */
+/** Avvio: apre l'archivio locale; sul web riprende la sessione, nell'app Windows chiede la password locale. */
 export async function avvia() {
   locale = await creaLocale()
   await locale.apri()
@@ -58,6 +69,8 @@ export async function avvia() {
     if (await locale.meta('verifica')) {
       stato.bloccato = true
       stato.emailBloccata = (await locale.meta('email')) || ''
+    } else {
+      stato.primoAvvio = true
     }
     stato.pronto = true
     return
@@ -86,7 +99,19 @@ async function caricaDaLocale() {
   stato.inUscita = new Set(inUscita.map((x) => `${x.tabella}|${x.id}`))
 }
 
-/** App Windows: sblocco dei dati locali con la password (funziona anche senza internet). */
+// ---------------- App Windows: profilo locale ----------------
+
+/** Primo avvio: crea il profilo locale con la sua password. Non serve il server. */
+export async function creaProfiloLocale(nome, password) {
+  if (password.length < 8) throw new Error('La password deve avere almeno 8 caratteri.')
+  await preparaChiaveLocale(password, nome)
+  stato.utente = { nome, locale: true }
+  await locale.scriviMetaCifrato('utente', JSON.stringify(stato.utente))
+  stato.primoAvvio = false
+  avviaControlloInattivita()
+}
+
+/** Sblocco dei dati locali con la password locale (funziona senza internet). */
 export async function sblocca(password) {
   const chiave = await derivaChiave(password, await locale.meta('sale'))
   if (!(await controllaVerifica(chiave, await locale.meta('verifica')))) {
@@ -95,14 +120,17 @@ export async function sblocca(password) {
   locale.impostaChiave(chiave)
   await caricaDaLocale()
   impostaToken(await locale.metaCifrato('token'))
-  stato.utente = JSON.parse((await locale.metaCifrato('utente')) || 'null')
+  stato.utente = JSON.parse((await locale.metaCifrato('utente')) || 'null') || { nome: stato.emailBloccata, locale: true }
+  stato.account = JSON.parse((await locale.metaCifrato('account')) || 'null')
   stato.bloccato = false
   avviaControlloInattivita()
-  sincronizza().catch(() => {})
-  avviaSyncPeriodica()
+  if (token()) {
+    sincronizza().catch(() => {})
+    avviaSyncPeriodica()
+  }
 }
 
-/** App Windows: richiude i dati (dopo inattività o a richiesta). */
+/** Richiude i dati (dopo 15 minuti di inattività o a richiesta). Le modifiche sono già salvate sul PC. */
 export function blocca() {
   if (!locale?.cifrato || !stato.utente) return
   clearInterval(timerSync)
@@ -110,6 +138,7 @@ export function blocca() {
   impostaToken(null)
   for (const t of Object.keys(COLONNE)) stato.tabelle[t] = {}
   stato.utente = null
+  stato.account = null
   stato.bloccato = true
 }
 
@@ -121,59 +150,80 @@ function avviaControlloInattivita() {
     window.addEventListener(ev, () => { ultimaAttivita = Date.now() }, { passive: true })
   }
   timerInattivita = setInterval(() => {
-    if (stato.utente && Date.now() - ultimaAttivita > 15 * 60000 && !stato.inUscita.size) blocca()
+    if (stato.utente && !stato.sincronizzando && Date.now() - ultimaAttivita > 15 * 60000) blocca()
   }, 30000)
 }
 
 /** Imposta (o reimposta) la chiave locale a partire dalla password e cifra tutti i dati locali. */
-async function preparaChiaveLocale(password, email) {
+async function preparaChiaveLocale(password, nome) {
   const sale = nuovoSale()
   const chiave = await derivaChiave(password, sale)
   locale.impostaChiave(chiave)
+  for (const t of Object.keys(COLONNE)) await locale.salva(t, Object.values(stato.tabelle[t]))
+  // i dati riservati già salvati vanno ricifrati con la nuova chiave
+  if (stato.utente) await locale.scriviMetaCifrato('utente', JSON.stringify(stato.utente))
+  if (stato.account) await locale.scriviMetaCifrato('account', JSON.stringify(stato.account))
+  if (token()) await locale.scriviMetaCifrato('token', token())
   await locale.scriviMeta('sale', sale)
   await locale.scriviMeta('verifica', await creaVerifica(chiave))
-  await locale.scriviMeta('email', email)
-  for (const t of Object.keys(COLONNE)) await locale.salva(t, Object.values(stato.tabelle[t]))
+  await locale.scriviMeta('email', nome)
 }
 
-export async function accedi(utente, nuovoToken, password) {
+/** Cambio della password locale dell'app Windows. */
+export async function cambiaPasswordLocale(attuale, nuova) {
+  const chiave = await derivaChiave(attuale, await locale.meta('sale'))
+  if (!(await controllaVerifica(chiave, await locale.meta('verifica')))) throw new Error('La password attuale non è corretta.')
+  if (nuova.length < 8) throw new Error('La nuova password deve avere almeno 8 caratteri.')
+  await preparaChiaveLocale(nuova, stato.utente.nome)
+}
+
+/** Collega l'app al server: da quel momento le modifiche si sincronizzano. */
+export async function collegaServer(account, nuovoToken) {
+  impostaToken(nuovoToken)
+  stato.account = account
+  await locale.scriviMetaCifrato('token', nuovoToken)
+  await locale.scriviMetaCifrato('account', JSON.stringify(account))
+  // tutto ciò che è stato fatto solo sul PC va inviato al server
+  for (const [t, righe] of Object.entries(stato.tabelle)) {
+    for (const id of Object.keys(righe)) {
+      if (!stato.inUscita.has(`${t}|${id}`)) {
+        await locale.segnaInUscita(t, id)
+        stato.inUscita.add(`${t}|${id}`)
+      }
+    }
+  }
+  await sincronizza()
+  avviaSyncPeriodica()
+}
+
+/** Scollega dal server: i dati restano sul PC. */
+export async function scollegaServer() {
+  try { await chiama('logout', { corpo: {} }) } catch { /* ignora */ }
+  impostaToken(null)
+  stato.account = null
+  clearInterval(timerSync)
+  await locale.scriviMeta('token', null)
+  await locale.scriviMeta('account', null)
+  stato.erroreSync = null
+}
+
+// ---------------- Versione web ----------------
+
+export async function accedi(utente, nuovoToken) {
   impostaToken(nuovoToken)
   stato.utente = utente
-  if (locale.cifrato) {
-    // nuovo accesso: se i dati locali appartengono a un altro utente si ripulisce l'archivio
-    const emailPrecedente = await locale.meta('email')
-    if (emailPrecedente && emailPrecedente !== utente.email) {
-      await locale.svuota()
-      for (const t of Object.keys(COLONNE)) stato.tabelle[t] = {}
-      stato.rev = 0
-      stato.inUscita = new Set()
-    }
-    await preparaChiaveLocale(password, utente.email)
-    await locale.scriviMetaCifrato('token', nuovoToken)
-    await locale.scriviMetaCifrato('utente', JSON.stringify(utente))
-    avviaControlloInattivita()
-  }
-  stato.bloccato = false
   await sincronizza().catch(() => {})
   avviaSyncPeriodica()
 }
 
-/** Dopo il cambio password: nell'app Windows la chiave locale segue la nuova password. */
-export async function passwordCambiata(nuova) {
-  if (!locale.cifrato) return
-  await preparaChiaveLocale(nuova, stato.utente.email)
-  await locale.scriviMetaCifrato('token', token())
-  await locale.scriviMetaCifrato('utente', JSON.stringify(stato.utente))
-}
-
+/** Web: esce. App Windows: cancella tutti i dati da questo PC. */
 export async function esci() {
-  if (stato.inUscita.size && !confirm('Ci sono modifiche non ancora inviate al server. Uscendo andranno perse. Continuare?')) {
-    return false
-  }
-  try {
-    await chiama('logout', { corpo: {} })
-  } catch {
-    /* ignora */
+  const msg = desktop
+    ? 'Verranno cancellati tutti i dati da questo PC' + (stato.inUscita.size && token() ? ', comprese modifiche non ancora inviate al server' : '') + '. Continuare?'
+    : 'Ci sono modifiche non ancora inviate al server. Uscendo andranno perse. Continuare?'
+  if ((desktop || stato.inUscita.size) && !confirm(msg)) return false
+  if (token()) {
+    try { await chiama('logout', { corpo: {} }) } catch { /* ignora */ }
   }
   impostaToken(null)
   clearInterval(timerSync)
@@ -182,7 +232,9 @@ export async function esci() {
   stato.rev = 0
   stato.inUscita = new Set()
   stato.utente = null
+  stato.account = null
   stato.bloccato = false
+  stato.primoAvvio = desktop
   return true
 }
 
@@ -243,13 +295,14 @@ export async function salvaMolte(tabella, elenco) {
 }
 
 function syncRitardata() {
+  if (!token()) return
   clearTimeout(timerRitardato)
   timerRitardato = setTimeout(() => sincronizza().catch(() => {}), 1500)
 }
 
 let syncInCorso = null
 export function sincronizza() {
-  if (!stato.utente) return Promise.resolve()
+  if (!stato.utente || !token()) return Promise.resolve()
   if (syncInCorso) return syncInCorso.then(() => (stato.inUscita.size ? sincronizza() : undefined))
   syncInCorso = eseguiSync().finally(() => {
     syncInCorso = null
@@ -304,7 +357,7 @@ async function eseguiSync() {
     stato.ultimaSync = new Date()
   } catch (e) {
     if (e instanceof ErroreApi && e.stato === 401) {
-      stato.erroreSync = 'Sessione scaduta: esci e accedi di nuovo.'
+      stato.erroreSync = desktop ? 'Accesso al server scaduto: scollega e ricollega il server in Impostazioni.' : 'Sessione scaduta: esci e accedi di nuovo.'
     } else {
       stato.erroreSync = e.message
       stato.online = !(e instanceof ErroreApi && e.stato === 0)

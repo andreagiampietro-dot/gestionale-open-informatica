@@ -13,6 +13,7 @@ Due versioni con lo stesso codice dell'interfaccia:
 | Interfaccia | Vue 3 (cartella `app/`) | la stessa, dentro Tauri 2 |
 | Dati | server PHP 8 + MariaDB/MySQL (cartella `server/`) | copia locale SQLite cifrata, sincronizzata con il server |
 | Senza internet | no | sì, le modifiche partono quando torna la rete |
+| Accesso | email + password del server (+ codice TOTP) | password locale; il server si collega dopo, se e quando serve |
 
 ## Struttura
 
@@ -31,7 +32,8 @@ docs/              guida di installazione
 - Verifica in due passaggi (TOTP, compatibile con Google/Microsoft Authenticator).
 - Cassaforte: le credenziali sono cifrate nel browser o nell'app (AES-GCM 256, chiave da PBKDF2 600.000 iterazioni);
   il server riceve solo testo cifrato.
-- App Windows: dati locali cifrati con chiave derivata dalla password, blocco automatico dopo 15 minuti.
+- App Windows: profilo locale con password propria, dati locali cifrati con chiave derivata da quella password,
+  blocco automatico dopo 15 minuti; il token del server è salvato cifrato.
 - Le password personali degli utenti del gestionale Man Evotech non vengono importate.
 
 ## Importazioni

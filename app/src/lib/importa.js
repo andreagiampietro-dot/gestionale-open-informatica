@@ -1,6 +1,6 @@
 // Importazione dal gestionale Excel (Gestionale_Open_Informatica.xlsx, versione 1).
 import * as XLSX from 'xlsx'
-import { righe, salvaMolte, sincronizza } from './dati.js'
+import { righe, salvaMolte, sincronizza, idStabile } from './dati.js'
 
 function testo(v) {
   if (v === null || v === undefined) return null
@@ -60,7 +60,8 @@ export async function analizza(file) {
       saltati++
       continue
     }
-    const id = crypto.randomUUID()
+    // id stabile: lo stesso Excel importato sul PC e sul web produce gli stessi clienti
+    const id = await idStabile('excel', 'clienti', codice || (piva ? piva.toUpperCase() : nome.toLowerCase()))
     idPerNome.set(nome.toLowerCase(), id)
     const prov = testo(r['Provenienza'])
     clienti.push({
@@ -124,6 +125,12 @@ export async function analizza(file) {
       data_scadenza: data(r['Data scadenza']), stato: testo(r.Stato) || 'Da gestire', note: testo(r.Note) })
   }
 
+  // id stabili anche per le righe collegate
+  for (const p of proposte) p.id = await idStabile('excel', 'proposte', p.cliente_id, p.servizio.toLowerCase())
+  for (const c of catalogo) c.id = await idStabile('excel', 'catalogo', c.servizio.toLowerCase())
+  for (const f of fatturato) f.id = await idStabile('excel', 'fatturato', f.cliente_id, f.anno, f.fonte)
+  for (const t of trattative) t.id = await idStabile('excel', 'trattative', t.cliente_id, t.servizio, t.data_apertura)
+  for (const s of scadenze) s.id = await idStabile('excel', 'scadenze', s.cliente_id, s.tipo, s.descrizione, s.data_scadenza)
   return { clienti, proposte, catalogo, trattative, scadenze, fatturato, saltati }
 }
 

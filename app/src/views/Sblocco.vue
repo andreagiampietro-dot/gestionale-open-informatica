@@ -17,10 +17,8 @@ async function invia() {
     password.value = ''
   }
 }
-async function cambiaAccount() {
-  if (confirm('I dati salvati su questo PC verranno cancellati (quelli già sincronizzati restano sul server). Continuare?')) {
-    await esci()
-  }
+async function ricomincia() {
+  await esci() // chiede conferma prima di cancellare
 }
 </script>
 <template>
@@ -31,7 +29,8 @@ async function cambiaAccount() {
       <label>Password <input v-model="password" type="password" autocomplete="current-password" required autofocus /></label>
       <p v-if="errore" class="errore">{{ errore }}</p>
       <button class="primario" :disabled="attesa">{{ attesa ? 'Apertura…' : 'Sblocca' }}</button>
-      <a href="#" class="muto" @click.prevent="cambiaAccount">Accedi con un altro account</a>
+      <a href="#" class="muto" @click.prevent="ricomincia">Password dimenticata? Ricomincia da zero</a>
+      <p class="muto" style="margin:0">Cancella i dati da questo PC. Se avevi collegato il server, li ritrovi ricollegandolo.</p>
     </form>
   </div>
 </template>
