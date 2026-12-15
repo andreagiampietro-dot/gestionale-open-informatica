@@ -96,7 +96,9 @@ const classeStato = { Accettata: 'verde', Rifiutata: 'rosso', Proposta: 'arancio
       <router-link to="/clienti">← Clienti</router-link>
       <h1>{{ c.ragione_sociale }}</h1>
       <Provenienza :valore="c.provenienza" />
-      <span class="badge">{{ c.stato || 'Stato non indicato' }}</span>
+      <select :value="c.stato || ''" class="badge" title="Stato del cliente: lo decidi tu, le importazioni non lo cambiano" @change="salva('clienti', { id: c.id, stato: $event.target.value || null })">
+        <option value="">Stato non indicato</option><option v-for="s in STATI_CLIENTE" :key="s">{{ s }}</option>
+      </select>
       <router-link :to="{ path: '/cassaforte', query: { cliente: id } }" class="badge">Credenziali: {{ contaPerCliente(id) }}</router-link>
       <div class="destra"><button class="pericolo" @click="eliminaCliente">Elimina cliente</button></div>
     </div>
