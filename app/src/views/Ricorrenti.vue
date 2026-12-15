@@ -1,4 +1,5 @@
 <script setup>
+import BottoneExcel from '../components/BottoneExcel.vue'
 import { ref, computed } from 'vue'
 import { cliente, righe, passaFiltroFonte, stato as statoApp } from '../lib/dati.js'
 import { ricorrenzeVisibili, previsione } from '../lib/ricorrenze.js'
@@ -34,11 +35,23 @@ const canoniCommesse = computed(() => righe('commesse')
   .filter((c) => cliente(c.cliente_id) && passaFiltroFonte(c.fonte, c.cliente_id)))
 const classeStato = { Attiva: 'verde', 'In ritardo': 'arancio', Interrotta: 'rosso' }
 const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g <= 30 ? 'arancio' : '' }
+const fogliExcel = () => [
+  { nome: 'Scadenziario', righe: elenco.value.map((r) => ({ 'Prossima fattura': r.prossima, Cliente: cliente(r.cliente_id)?.ragione_sociale,
+    'Fatturato da': r.fonte, Voce: r.voce, Categoria: r.categoria, Cadenza: r.cadenza, 'Numero fatture': r.volte, 'Ultimo importo': r.importo,
+    'Importo medio': Math.round(r.medio * 100) / 100, "All'anno": Math.round(r.annuo), Prima: r.prima, Ultima: r.ultima, Stato: r.stato })) },
+  { nome: 'Previsione per mese', righe: mesi.value.flatMap((m) => m.voci.map((v) => ({ Mese: m.mese, 'Data attesa': v.data,
+    Cliente: cliente(v.cliente_id)?.ragione_sociale, 'Fatturato da': v.fonte, Voce: v.voce, Cadenza: v.cadenza, Importo: Math.round(v.medio * 100) / 100 }))) },
+  { nome: 'Storico fatture', righe: elenco.value.flatMap((r) => r.storico.map((s) => ({ Cliente: cliente(r.cliente_id)?.ragione_sociale,
+    'Fatturato da': r.fonte, Voce: r.voce, Data: s.data, Importo: s.importo }))) },
+  { nome: 'Canoni da commesse', righe: canoniCommesse.value.map((c) => ({ Cliente: cliente(c.cliente_id)?.ragione_sociale, Azienda: c.fonte,
+    Titolo: c.titolo, 'Importo annuo': Number(c.importo_annuo) || null, 'Prossimo rinnovo': c.data_rinnovo, 'Ultima fattura': c.ultima_fattura })) },
+]
 </script>
 
 <template>
   <div class="intestazione"><h1>Ricorrenti e scadenziario</h1>
-    <span class="muto">rilevate dalle fatture dal 2023: stessa voce allo stesso cliente a intervalli regolari</span></div>
+    <span class="muto">rilevate dalle fatture dal 2023: stessa voce allo stesso cliente a intervalli regolari</span>
+    <div class="destra"><BottoneExcel nome="Ricorrenti e scadenziario" :fogli="fogliExcel" /></div></div>
   <div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-bottom:16px">
     <div class="kpi"><div class="etichetta">Ricorrenti attive</div><div class="valore">{{ euro(somma(attive)) }}</div><div class="muto">{{ attive.length }} voci · all'anno</div><div v-if="affiancate" class="muto">{{ perAzienda(attive) }}</div></div>
     <div class="kpi"><div class="etichetta">Da fatturare o verificare</div><div class="valore">{{ euro(somma(ritardo)) }}</div><div class="muto">{{ ritardo.length }} voci in ritardo · all'anno</div><div v-if="affiancate" class="muto">{{ perAzienda(ritardo) }}</div></div>

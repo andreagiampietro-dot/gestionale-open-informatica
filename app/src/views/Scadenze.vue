@@ -1,4 +1,5 @@
 <script setup>
+import BottoneExcel from '../components/BottoneExcel.vue'
 import { ref, computed } from 'vue'
 import { righe, cliente, passaFiltroProvenienza } from '../lib/dati.js'
 import { TIPI_SCADENZA, dataIt, giorniDa } from '../lib/costanti.js'
@@ -20,13 +21,15 @@ const elenco = computed(() => righe('scadenze')
   .sort((a, b) => String(a.data_scadenza).localeCompare(String(b.data_scadenza))))
 const classe = (g) => (g === null ? '' : g < 0 ? 'rosso' : g <= 30 ? 'arancio' : '')
 const senzaC = (s) => { const { c, g, ...r } = s; return r }
+const fogliExcel = () => [{ nome: 'Scadenze', righe: elenco.value.map((s) => ({ Cliente: s.c.ragione_sociale, Provenienza: s.c.provenienza,
+  Tipo: s.tipo, Descrizione: s.descrizione, Scadenza: s.data_scadenza, 'Giorni mancanti': s.g, Stato: s.stato, Note: s.note })) }]
 </script>
 
 <template>
   <div class="intestazione">
     <h1>Scadenze</h1>
     <span class="muto">{{ elenco.length }}</span>
-    <div class="destra"><button class="primario" @click="mod = {}">Nuova scadenza</button></div>
+    <div class="destra"><BottoneExcel nome="Scadenze" :fogli="fogliExcel" /> <button class="primario" @click="mod = {}">Nuova scadenza</button></div>
   </div>
   <div class="filtri">
     <select v-model="periodo">

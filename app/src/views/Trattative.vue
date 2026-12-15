@@ -1,4 +1,5 @@
 <script setup>
+import BottoneExcel from '../components/BottoneExcel.vue'
 import { ref, computed } from 'vue'
 import { righe, cliente, passaFiltroProvenienza } from '../lib/dati.js'
 import { FASI, FASI_APERTE, dataIt, euro, giorniDa } from '../lib/costanti.js'
@@ -19,13 +20,16 @@ const elenco = computed(() => {
 })
 const somma = (k) => elenco.value.reduce((s, t) => s + (Number(t[k]) || 0), 0)
 const classeGiorni = (d) => { const g = giorniDa(d); return g === null ? '' : g < 0 ? 'rosso' : g <= 7 ? 'arancio' : '' }
+const fogliExcel = () => [{ nome: 'Trattative', righe: elenco.value.map((t) => ({ Cliente: t.c.ragione_sociale, Provenienza: t.c.provenienza,
+  Servizio: t.servizio, Fase: t.fase, 'Una tantum': Number(t.valore_una_tantum) || 0, 'Canone mensile': Number(t.canone_mensile) || 0,
+  Apertura: t.data_apertura, 'Prossima azione': t.prossima_azione, 'Data prossima azione': t.data_prossima_azione, Note: t.note })) }]
 </script>
 
 <template>
   <div class="intestazione">
     <h1>Trattative</h1>
     <span class="muto">{{ elenco.length }} · una tantum {{ euro(somma('valore_una_tantum')) }} · canoni {{ euro(somma('canone_mensile')) }}/mese</span>
-    <div class="destra"><button class="primario" @click="mod = {}">Nuova trattativa</button></div>
+    <div class="destra"><BottoneExcel nome="Trattative" :fogli="fogliExcel" /> <button class="primario" @click="mod = {}">Nuova trattativa</button></div>
   </div>
   <div class="filtri">
     <select v-model="fase"><option value="aperte">Aperte</option><option value="tutte">Tutte</option><option v-for="f in FASI" :key="f">{{ f }}</option></select>

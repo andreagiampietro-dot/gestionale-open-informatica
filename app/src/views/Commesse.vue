@@ -1,4 +1,5 @@
 <script setup>
+import BottoneExcel from '../components/BottoneExcel.vue'
 import { ref, computed } from 'vue'
 import { righe, cliente, passaFiltroFonte } from '../lib/dati.js'
 import { dataIt, euro, giorniDa } from '../lib/costanti.js'
@@ -28,12 +29,16 @@ const annuo = computed(() => canoniAttivi.value.reduce((s, c) => s + (Number(c.i
 const rinnoviVicini = computed(() => canoniAttivi.value.filter((c) => { const g = giorniDa(c.data_rinnovo); return g !== null && g <= 60 }).length)
 const classe = (d) => { const g = giorniDa(d); return g === null ? '' : g < 0 ? 'rosso' : g <= 60 ? 'arancio' : '' }
 const senzaC = (x) => { const { c, ...r } = x; return r }
+// esportazione: le commesse mostrate, con i filtri attivi
+const fogliExcel = () => [{ nome: 'Commesse', righe: elenco.value.map((c) => ({ Cliente: c.c.ragione_sociale, Azienda: c.fonte, Tipo: c.tipo,
+  Stato: c.stato, Numero: c.numero, Data: c.data, Titolo: c.titolo, Descrizione: c.descrizione, 'Importo annuo': Number(c.importo_annuo) || null,
+  'Prossimo rinnovo': c.data_rinnovo, 'Ultima fattura': c.ultima_fattura, Consegna: c.data_consegna, Chiusura: c.data_chiusura, Note: c.note })) }]
 </script>
 
 <template>
   <div class="intestazione">
     <h1>Commesse e canoni</h1>
-    <div class="destra"><button class="primario" @click="mod = {}">Nuova commessa</button></div>
+    <div class="destra"><BottoneExcel nome="Commesse e canoni" :fogli="fogliExcel" /> <button class="primario" @click="mod = {}">Nuova commessa</button></div>
   </div>
   <div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-bottom:16px">
     <div class="kpi"><div class="etichetta">Entrate ricorrenti annue</div><div class="valore">{{ euro(annuo) }}</div></div>

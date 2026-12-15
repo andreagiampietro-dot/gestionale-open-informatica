@@ -1,4 +1,5 @@
 <script setup>
+import BottoneExcel from '../components/BottoneExcel.vue'
 import { ref, computed } from 'vue'
 import { stato, righe, cliente, passaFiltroFonte, fonteDi } from '../lib/dati.js'
 import { ricorrenzeVisibili, chiaveRicorrenza } from '../lib/ricorrenze.js'
@@ -122,6 +123,39 @@ const acquistiVisibili = computed(() => righe('acquisti').filter((a) => passaFil
 const fornitori = computed(() => acquistiVisibili.value.filter((a) => String(a.anno) === annoFornitori.value)
   .sort((a, b) => (Number(b.importo) || 0) - (Number(a.importo) || 0)).slice(0, 15))
 const pct = (x) => (x === null ? '' : (x > 0 ? '+' : '') + x + '%')
+const fogliExcel = () => {
+  const az = affiancate.value ? AZIENDE : []
+  const perCliente = {}
+  for (const f of fatture.value) {
+    const r = (perCliente[f.cliente_id] ||= { Cliente: cliente(f.cliente_id)?.ragione_sociale, Provenienza: cliente(f.cliente_id)?.provenienza })
+    const a = f.data.slice(0, 4)
+    r[a] = Math.round(((r[a] || 0) + (Number(f.imponibile) || 0)) * 100) / 100
+  }
+  const anniTutti = anni.value.map((a) => a.anno)
+  return [
+    { nome: 'Andamento per anno', righe: anni.value.map((a) => ({ Anno: Number(a.anno), ...Object.fromEntries(az.map((x) => [x, Math.round(a.perFonte[x] || 0)])),
+      Ricavi: Math.round(a.totale), 'Di cui ricorrenti': Math.round(a.ricorrente), Fatture: a.fatture, Clienti: a.clienti.size,
+      'Nuovi clienti': a.nuovi.size, 'Medio per cliente': Math.round(a.totale / (a.clienti.size || 1)), 'Da incassare': Math.round(a.insoluto) })) },
+    ...(bilancioOpen.value.length && bilancioMan.value.length ? [{ nome: 'Due aziende insieme', righe: bilancioInsieme.value.map((r) => ({ Anno: r.anno,
+      'Ricavi Open Informatica': r['Open Informatica']?.ricaviNetti ?? null, 'Ricavi Man Evotech IT': r['Man Evotech']?.ricaviNetti ?? null, 'Ricavi totali': r.ricavi,
+      'Margine Open Informatica': r['Open Informatica']?.margine ?? null, 'Margine Man Evotech IT': r['Man Evotech']?.margine ?? null, 'Margine totale': r.margine })) }] : []),
+    ...(bilancioOpen.value.length ? [{ nome: 'Bilancio Open Informatica', righe: bilancioOpen.value.map((b) => ({ Anno: b.anno, Ricavi: b.ricaviNetti,
+      'Acquisti da fornitori': b.acquistiNetti, 'Margine sugli acquisti': b.margine, 'Margine %': b.perc, 'Non pagato (IVA incl.)': b.non_pagato })) }] : []),
+    ...(bilancioMan.value.length ? [{ nome: 'Bilancio Man Evotech IT', righe: bilancioMan.value.map((b) => ({ Anno: b.anno, Ricavi: b.ricaviNetti,
+      'Straordinari esclusi': escludi.value ? Number(b.straordinario) || 0 : 0, 'Acquisti da fornitori': b.acquistiNetti, 'Personale in acquisti': Number(b.personale_in_acquisti) || 0,
+      'Costo ore interne': Number(b.costo_ore) || 0, Ore: Number(b.ore) || 0, 'Ricavo per ora': b.orario ? Math.round(b.orario) : null,
+      Margine: b.margine, 'Margine %': b.perc, 'Non pagato (IVA incl.)': b.non_pagato })) }] : []),
+    { nome: 'Ricavi per categoria', righe: categorie.value.righe.map((c) => ({ Categoria: c.categoria,
+      ...Object.fromEntries(anniTutti.map((a) => [a, Math.round(c.perAnno[a] || 0)])), Totale: Math.round(c.totale) })) },
+    { nome: 'Ricavi per cliente', righe: Object.values(perCliente).sort((a, b) => (b[anniTutti.at(-1)] || 0) - (a[anniTutti.at(-1)] || 0))
+      .map((r) => ({ Cliente: r.Cliente, Provenienza: r.Provenienza, ...Object.fromEntries(anniTutti.map((a) => [a, r[a] || 0])) })) },
+    { nome: 'Fornitori', righe: acquistiVisibili.value.slice().sort((a, b) => b.anno - a.anno || (Number(b.importo) || 0) - (Number(a.importo) || 0))
+      .map((f) => ({ Anno: f.anno, Azienda: fonteDi(f.fonte), Fornitore: f.fornitore, Importo: Number(f.importo) || 0, Fatture: f.n_fatture })) },
+    { nome: 'Fatture', righe: fatture.value.slice().sort((a, b) => b.data.localeCompare(a.data)).map((f) => ({ Data: f.data, Numero: f.numero,
+      Cliente: cliente(f.cliente_id)?.ragione_sociale, Azienda: fonteDi(f.fonte), Imponibile: Number(f.imponibile) || 0, Totale: Number(f.totale) || 0,
+      Pagata: f.pagata ? 'Sì' : 'No', 'Da pagare': Number(f.da_pagare) || 0 })) },
+  ]
+}
 </script>
 
 <template>
@@ -130,6 +164,7 @@ const pct = (x) => (x === null ? '' : (x > 0 ? '+' : '') + x + '%')
     <span class="muto">{{ stato.provenienza === 'Tutti' ? 'Open Informatica e Man Evotech affiancate' : stato.provenienza === 'Entrambi' ? 'clienti in comune' : stato.provenienza }}</span>
     <span class="muto">dalle fatture importate · dati fino al {{ ultimaData.split('-').reverse().join('/') }}</span>
     <div class="destra">
+      <BottoneExcel nome="Analisi ricavi" :fogli="fogliExcel" />
       <label class="muto"><input v-model="escludi" type="checkbox" /> escludi fatture straordinarie sopra</label>
       <input v-model.number="soglia" type="number" step="5000" style="width:100px" />
     </div>

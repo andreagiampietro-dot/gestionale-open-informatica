@@ -1,4 +1,5 @@
 <script setup>
+import BottoneExcel from '../components/BottoneExcel.vue'
 import { ref, computed } from 'vue'
 import { righe, cliente, passaFiltroFonte } from '../lib/dati.js'
 import { STATI_PREVENTIVO, PREVENTIVI_APERTI, dataIt, euro, giorniDa } from '../lib/costanti.js'
@@ -32,12 +33,25 @@ const tasso = computed(() => {
 })
 const classeStato = (s) => (['Accettato', 'Da fatturare', 'Fatturato'].includes(s) ? 'verde' : ['Non accettato', 'Annullato'].includes(s) ? 'rosso' : 'arancio')
 const senzaC = (x) => { const { c, ...r } = x; return r }
+const fogliExcel = () => {
+  const ids = new Set(elenco.value.map((p) => p.id))
+  const perId = new Map(elenco.value.map((p) => [p.id, p]))
+  return [
+    { nome: 'Preventivi', righe: elenco.value.map((p) => ({ Cliente: p.c.ragione_sociale, Azienda: p.fonte, Numero: p.numero, Data: p.data,
+      Scadenza: p.data_scadenza, Descrizione: p.descrizione, Stato: p.stato, 'Accettato il': p.accettato_il, Fatturato: p.fatturato ? 'Sì' : 'No',
+      Totale: Number(p.totale) || 0, Note: p.note })) },
+    { nome: 'Righe', righe: righe('preventivi_linee').filter((l) => ids.has(l.preventivo_id))
+      .sort((a, b) => a.preventivo_id.localeCompare(b.preventivo_id) || (a.ordine || 0) - (b.ordine || 0))
+      .map((l) => ({ Cliente: perId.get(l.preventivo_id).c.ragione_sociale, Preventivo: perId.get(l.preventivo_id).numero,
+        Titolo: l.titolo, Descrizione: l.descrizione, Quantità: Number(l.quantita) || null, Totale: Number(l.totale) || 0 })) },
+  ]
+}
 </script>
 
 <template>
   <div class="intestazione">
     <h1>Preventivi</h1>
-    <div class="destra"><button class="primario" @click="mod = {}">Nuovo preventivo</button></div>
+    <div class="destra"><BottoneExcel nome="Preventivi" :fogli="fogliExcel" /> <button class="primario" @click="mod = {}">Nuovo preventivo</button></div>
   </div>
   <div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-bottom:16px">
     <div class="kpi"><div class="etichetta">Preventivi aperti</div><div class="valore">{{ aperti.length }}</div></div>

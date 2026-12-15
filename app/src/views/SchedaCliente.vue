@@ -1,4 +1,6 @@
 <script setup>
+import BottoneExcel from '../components/BottoneExcel.vue'
+import { righe as righeTabella } from '../lib/dati.js'
 import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { cliente, perCliente, salva, elimina, catalogoAttivo } from '../lib/dati.js'
@@ -87,6 +89,35 @@ const canoneAttivo = computed(() => trattative.value.filter((t) => t.fase === 'V
 const classeGiorni = (d) => { const g = giorniDa(d); return g === null ? '' : g < 0 ? 'rosso' : g <= 30 ? 'arancio' : '' }
 const fatturato = computed(() => perCliente('fatturato', props.id).sort((a, b) => b.anno - a.anno || a.fonte.localeCompare(b.fonte)))
 const classeStato = { Accettata: 'verde', Rifiutata: 'rosso', Proposta: 'arancio' }
+// esportazione completa della scheda
+const fogliExcel = () => {
+  const x = c.value
+  const fatt = perCliente('fatture', props.id).sort((a, b) => String(b.data).localeCompare(String(a.data)))
+  const idF = new Map(fatt.map((f) => [f.id, f]))
+  const etichette = { ragione_sociale: 'Ragione sociale', provenienza: 'Provenienza', codice: 'Codice', cod_open: 'Cod. Open', cod_man: 'Cod. Man',
+    tipo: 'Tipo', settore: 'Settore', priorita: 'Priorità', stato: 'Stato', citta: 'Città', prov: 'Prov', cap: 'CAP', indirizzo: 'Indirizzo',
+    piva: 'P.IVA / C.F.', email: 'Email', telefono: 'Telefono', referente: 'Referente', postazioni: 'Postazioni', servizi_attuali: 'Servizi attuali',
+    prossima_azione: 'Prossima azione', data_prossima_azione: 'Data prossima azione', ultima_fattura: 'Ultima fattura', note: 'Note' }
+  return [
+    { nome: 'Anagrafica', righe: Object.entries(etichette).map(([k, e]) => ({ Campo: e, Valore: x[k] ?? '' })) },
+    { nome: 'Proposte', righe: perCliente('proposte', props.id).map((p) => ({ Servizio: p.servizio, Stato: p.stato, Ordine: p.ordine, Motivo: p.motivo })) },
+    { nome: 'Fatturato per anno', righe: fatturato.value.map((f) => ({ Anno: f.anno, Fonte: f.fonte, Importo: Number(f.importo) || 0 })) },
+    { nome: 'Fatture', righe: fatt.map((f) => ({ Data: f.data, Numero: f.numero, Azienda: f.fonte, Imponibile: Number(f.imponibile) || 0,
+      Totale: Number(f.totale) || 0, Pagata: f.pagata ? 'Sì' : 'No', 'Da pagare': Number(f.da_pagare) || 0 })) },
+    { nome: 'Righe fatture', righe: righeTabella('fatture_linee').filter((l) => idF.has(l.fattura_id))
+      .sort((a, b) => String(idF.get(b.fattura_id).data).localeCompare(String(idF.get(a.fattura_id).data)))
+      .map((l) => ({ Data: idF.get(l.fattura_id).data, Fattura: idF.get(l.fattura_id).numero, Voce: l.titolo, Categoria: l.categoria,
+        Quantità: Number(l.quantita) || null, Imponibile: Number(l.imponibile) || 0 })) },
+    { nome: 'Commesse e canoni', righe: commesse.value.map((m) => ({ Azienda: m.fonte, Tipo: m.tipo, Stato: m.stato, Numero: m.numero, Data: m.data,
+      Titolo: m.titolo, 'Importo annuo': Number(m.importo_annuo) || null, 'Prossimo rinnovo': m.data_rinnovo, 'Ultima fattura': m.ultima_fattura, Note: m.note })) },
+    { nome: 'Preventivi', righe: preventivi.value.map((p) => ({ Azienda: p.fonte, Numero: p.numero, Data: p.data, Descrizione: p.descrizione,
+      Stato: p.stato, Totale: Number(p.totale) || 0 })) },
+    { nome: 'Trattative', righe: trattative.value.map((t) => ({ Servizio: t.servizio, Fase: t.fase, 'Una tantum': Number(t.valore_una_tantum) || 0,
+      'Canone mensile': Number(t.canone_mensile) || 0, Apertura: t.data_apertura, 'Prossima azione': t.prossima_azione, Note: t.note })) },
+    { nome: 'Scadenze', righe: scadenze.value.map((s) => ({ Tipo: s.tipo, Descrizione: s.descrizione, Scadenza: s.data_scadenza, Stato: s.stato, Note: s.note })) },
+    { nome: 'Diario', righe: attivita.value.map((a) => ({ Data: a.data, Tipo: a.tipo, Testo: a.testo })) },
+  ]
+}
 </script>
 
 <template>
@@ -100,7 +131,7 @@ const classeStato = { Accettata: 'verde', Rifiutata: 'rosso', Proposta: 'arancio
         <option value="">Stato non indicato</option><option v-for="s in STATI_CLIENTE" :key="s">{{ s }}</option>
       </select>
       <router-link :to="{ path: '/cassaforte', query: { cliente: id } }" class="badge">Credenziali: {{ contaPerCliente(id) }}</router-link>
-      <div class="destra"><button class="pericolo" @click="eliminaCliente">Elimina cliente</button></div>
+      <div class="destra"><BottoneExcel :nome="'Scheda ' + c.ragione_sociale" :fogli="fogliExcel" /> <button class="pericolo" @click="eliminaCliente">Elimina cliente</button></div>
     </div>
 
     <div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px">

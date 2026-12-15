@@ -1,4 +1,5 @@
 <script setup>
+import BottoneExcel from '../components/BottoneExcel.vue'
 import { ref, computed } from 'vue'
 import { righe, salva, elimina, cliente, passaFiltroProvenienza } from '../lib/dati.js'
 import { STATI_PROPOSTA } from '../lib/costanti.js'
@@ -42,12 +43,24 @@ async function cancella() {
     mod.value = null
   }
 }
+const fogliExcel = () => [
+  { nome: 'Catalogo', righe: elenco.value.map((s) => ({ Linea: s.linea, Servizio: s.servizio, Tipo: s.tipo, 'Prezzo indicativo': s.prezzo,
+    Descrizione: s.descrizione, Attivo: s.attivo === 0 ? 'No' : 'Sì', 'Proposto a (clienti)': usi(s.servizio),
+    'Da proporre': (proposte.value[s.servizio] || []).filter((p) => p.stato === 'Da proporre').length,
+    Proposta: (proposte.value[s.servizio] || []).filter((p) => p.stato === 'Proposta').length,
+    Accettata: (proposte.value[s.servizio] || []).filter((p) => p.stato === 'Accettata').length,
+    Rifiutata: (proposte.value[s.servizio] || []).filter((p) => p.stato === 'Rifiutata').length })) },
+  { nome: 'Clienti per servizio', righe: Object.entries(proposte.value).sort((a, b) => a[0].localeCompare(b[0])).flatMap(([serv, l]) => l
+    .sort((a, b) => a.c.ragione_sociale.localeCompare(b.c.ragione_sociale))
+    .map((p) => ({ Servizio: serv, Cliente: p.c.ragione_sociale, Provenienza: p.c.provenienza, Città: p.c.citta, 'Stato cliente': p.c.stato,
+      Email: p.c.email, Telefono: p.c.telefono, Proposta: p.stato }))) },
+]
 </script>
 
 <template>
   <div class="intestazione">
     <h1>Catalogo servizi</h1>
-    <div class="destra"><button class="primario" @click="mod = { attivo: 1 }">Nuovo servizio</button></div>
+    <div class="destra"><BottoneExcel nome="Catalogo servizi" :fogli="fogliExcel" /> <button class="primario" @click="mod = { attivo: 1 }">Nuovo servizio</button></div>
   </div>
   <div class="tabella-box">
     <table>

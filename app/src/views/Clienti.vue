@@ -1,4 +1,5 @@
 <script setup>
+import BottoneExcel from '../components/BottoneExcel.vue'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { clientiVisibili, righe, salva, stato, passaFiltroFonte } from '../lib/dati.js'
@@ -75,21 +76,15 @@ async function creaNuovo() {
   router.push('/clienti/' + c.id)
 }
 
-function esporta() {
-  const col = ['codice', 'ragione_sociale', 'provenienza', 'tipo', 'settore', 'priorita', 'stato', 'citta', 'prov',
-    'indirizzo', 'cap', 'piva', 'email', 'telefono', 'referente', 'servizi_attuali', 'prossima_azione', 'data_prossima_azione', 'note']
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`
-  const righeCsv = [[...col, 'proposte'].join(';')]
-  for (const c of filtrati.value) {
-    righeCsv.push([...col.map((k) => esc(c[k])), esc((propostePerCliente.value[c.id] || []).map((p) => p.servizio).join(', '))].join(';'))
-  }
-  const blob = new Blob(['﻿' + righeCsv.join('\r\n')], { type: 'text/csv;charset=utf-8' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = `clienti-${new Date().toISOString().slice(0, 10)}.csv`
-  a.click()
-  URL.revokeObjectURL(a.href)
-}
+// esportazione: i clienti mostrati, con i filtri attivi
+const fogliExcel = () => [{ nome: 'Clienti', righe: filtrati.value.map((c) => ({ Codice: c.codice, 'Ragione sociale': c.ragione_sociale,
+  Provenienza: c.provenienza, 'Cod. Open': c.cod_open, 'Cod. Man': c.cod_man, Tipo: c.tipo, Settore: c.settore, Priorità: c.priorita, Stato: c.stato,
+  Città: c.citta, Prov: c.prov, Indirizzo: c.indirizzo, CAP: c.cap, 'P.IVA / C.F.': c.piva, Email: c.email, Telefono: c.telefono,
+  Referente: c.referente, 'Servizi attuali': c.servizi_attuali, 'Ultima fattura': c.ultima_fattura,
+  ['Fatturato ' + (annoCorrente - 2) + '-' + annoCorrente]: Math.round(fattPerCliente.value[c.id] || 0),
+  'Prossima azione': c.prossima_azione, 'Data prossima azione': c.data_prossima_azione,
+  Proposte: (propostePerCliente.value[c.id] || []).map((p) => p.servizio + (p.stato && p.stato !== 'Da proporre' ? ' (' + p.stato + ')' : '')).join(', '),
+  Note: c.note })) }]
 const classeGiorni = (d) => { const g = giorniDa(d); return g === null ? '' : g < 0 ? 'rosso' : g <= 7 ? 'arancio' : '' }
 </script>
 
@@ -98,7 +93,7 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g === null ? '' : g 
     <h1>Clienti</h1>
     <span class="muto">{{ filtrati.length }} di {{ clientiVisibili.length }}</span>
     <div class="destra">
-      <button @click="esporta">Esporta CSV</button>
+      <BottoneExcel nome="Clienti" :fogli="fogliExcel" />
       <button class="primario" @click="apriNuovo">Nuovo cliente</button>
     </div>
   </div>

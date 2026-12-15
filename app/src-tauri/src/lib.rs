@@ -22,6 +22,12 @@ async fn leggi_easyfatt(app: tauri::AppHandle, percorso: String) -> Result<serde
     .map_err(|e| e.to_string())?
 }
 
+/// Salva un file scelto dall'utente con la finestra "Salva con nome" (esportazioni in Excel).
+#[tauri::command]
+fn salva_file(percorso: String, dati: Vec<u8>) -> Result<(), String> {
+    std::fs::write(&percorso, dati).map_err(|e| format!("Impossibile salvare il file: {e}"))
+}
+
 fn libreria_firebird(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     if let Ok(p) = std::env::var("GESTIONALE_FBEMBED") {
         return Ok(p.into());
@@ -41,7 +47,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![leggi_easyfatt])
+        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file])
         .run(tauri::generate_context!())
         .expect("errore all'avvio del gestionale");
 }
