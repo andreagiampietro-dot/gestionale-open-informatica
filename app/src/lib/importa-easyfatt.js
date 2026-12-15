@@ -4,6 +4,7 @@
 // (stesso id Easyfatt) vengono aggiornate, non duplicate.
 import { righe, salvaMolte, sincronizza, idStabile as idStabileBase } from './dati.js'
 import { oggi } from './costanti.js'
+import { ricorrenze } from './ricorrenze.js'
 
 const FONTE = 'Open Informatica'
 const t = (v) => (v === null || v === undefined || String(v).trim() === '' ? null : String(v).trim())
@@ -219,4 +220,29 @@ export async function importaEasyfatt(a) {
   await salvaMolte('bilancio', a.bilancio)
   await salvaMolte('acquisti', a.acquisti)
   await salvaMolte('fatturato', a.fatturato)
+  return creaCanoniOpen()
+}
+
+/**
+ * Easyfatt non ha commesse: i canoni di Open Informatica sono le voci che si ripetono nelle fatture
+ * (stessa voce allo stesso cliente a intervalli regolari). Ogni voce diventa una commessa "Canone"
+ * con importo annuo e prossimo rinnovo; a ogni importazione si aggiorna. Importo, rinnovo e note
+ * modificati a mano nel gestionale restano (il rinnovo avanza solo se arriva una fattura più recente).
+ */
+export async function creaCanoniOpen() {
+  const esist = indice('commesse')
+  const canoni = []
+  for (const r of ricorrenze.value.filter((x) => x.fonte === FONTE)) {
+    const idm = 'ricorrenza:' + r.chiave
+    const prima = esist.get(idm)
+    const attiva = r.stato !== 'Interrotta'
+    canoni.push({ ...(prima || {}), id: prima?.id || await idStabile('commesse', idm), cliente_id: r.cliente_id, fonte: FONTE,
+      id_esterno: idm, titolo: prima?.titolo || r.voce, data: prima?.data || r.prima, tipo: 'Canone',
+      descrizione: `${r.cadenza}, ${r.volte} fatture dal ${r.prima.split('-').reverse().join('/')} (rilevato dalle fatture Easyfatt)`,
+      stato: attiva ? 'Attiva' : 'Chiusa', ultima_fattura: r.ultima, data_chiusura: attiva ? null : r.ultima,
+      importo_annuo: prima?.importo_annuo ?? Math.round(r.annuo),
+      data_rinnovo: prima?.data_rinnovo && prima.data_rinnovo > r.prossima ? prima.data_rinnovo : r.prossima })
+  }
+  await salvaMolte('commesse', canoni)
+  return canoni.filter((c) => c.stato === 'Attiva').length
 }

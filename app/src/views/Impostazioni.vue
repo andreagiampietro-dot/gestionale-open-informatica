@@ -111,8 +111,8 @@ async function confermaEasyfatt() {
   const a = anteprimaEf.value
   anteprimaEf.value = null
   msgEf.value = 'Importazione in corso…'
-  await importaEasyfatt(a)
-  msgEf.value = 'Importazione completata.'
+  const canoni = await importaEasyfatt(a)
+  msgEf.value = `Importazione completata. Canoni Open Informatica attivi rilevati dalle fatture: ${canoni}.`
   if (!token()) return
   msgEf.value += ' Invio al server…'
   try { await sincronizza(); msgEf.value += ' fatto.' } catch (err) { msgEf.value += ' non riuscito (' + err.message + '): riproverò in automatico.' }
