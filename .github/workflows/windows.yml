@@ -30,9 +30,11 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         with:
           projectPath: app
-          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
-          releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && format('Gestionale {0}', github.ref_name) || '' }}
-          releaseDraft: true
+          # ogni build su main aggiorna la release della versione indicata in tauri.conf.json
+          tagName: v__VERSION__
+          releaseName: Gestionale Open Informatica v__VERSION__
+          releaseBody: Installer per Windows. Scarica il file .exe e avvialo.
+          releaseDraft: false
       - uses: actions/upload-artifact@v4
         with:
           name: gestionale-windows
