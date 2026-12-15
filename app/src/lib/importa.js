@@ -46,6 +46,7 @@ export async function analizza(file) {
   }
 
   const clienti = []
+  const aggiornati = new Map() // clienti già presenti (es. creati da Easyfatt) completati con i dati dell'Excel
   const proposte = []
   const fatturato = []
   const idPerNome = new Map([...esistentiNome].map(([n, c]) => [n, c.id]))
@@ -55,15 +56,34 @@ export async function analizza(file) {
     if (!nome) continue
     const codice = testo(r.ID)
     const piva = testo(r['Partita IVA'])
-    if ((codice && esistentiCodice.has(codice)) || (piva && esistentiPiva.has(piva.toUpperCase())) ||
-        esistentiNome.has(nome.toLowerCase())) {
-      saltati++
-      continue
-    }
-    // id stabile: lo stesso Excel importato sul PC e sul web produce gli stessi clienti
-    const id = await idStabile('excel', 'clienti', codice || (piva ? piva.toUpperCase() : nome.toLowerCase()))
-    idPerNome.set(nome.toLowerCase(), id)
     const prov = testo(r['Provenienza'])
+    const esistente = (codice && esistentiCodice.get(codice)) || (piva && esistentiPiva.get(piva.toUpperCase())) ||
+        esistentiNome.get(nome.toLowerCase())
+    let id
+    if (esistente) {
+      // cliente già presente: non si sovrascrive nulla, si riempiono solo i campi vuoti
+      saltati++
+      id = esistente.id
+      idPerNome.set(nome.toLowerCase(), id)
+      const agg = aggiornati.get(id) || { ...esistente }
+      let cambiato = false
+      const metti = (campo, valore) => {
+        if (valore && (!agg[campo] || (campo === 'settore' && agg[campo] === 'Da classificare'))) { agg[campo] = valore; cambiato = true }
+      }
+      metti('codice', codice)
+      metti('cod_open', testo(r['Cod. Open']))
+      metti('tipo', testo(r.Tipo))
+      metti('settore', testo(r.Settore))
+      metti('priorita', testo(r['Priorità']))
+      metti('servizi_attuali', testo(r['Servizi attuali']))
+      metti('prossima_azione', testo(r['Prossima azione']))
+      metti('note', testo(r.Note))
+      if (prov === 'Entrambi' && agg.provenienza !== 'Entrambi') { agg.provenienza = 'Entrambi'; cambiato = true }
+      if (cambiato) aggiornati.set(id, agg)
+    } else {
+    // id stabile: lo stesso Excel importato sul PC e sul web produce gli stessi clienti
+    id = await idStabile('excel', 'clienti', codice || (piva ? piva.toUpperCase() : nome.toLowerCase()))
+    idPerNome.set(nome.toLowerCase(), id)
     clienti.push({
       id,
       codice,
@@ -87,6 +107,7 @@ export async function analizza(file) {
       ultima_fattura: data(r['Ultima fattura IT Man Evotech']),
       note: testo(r.Note),
     })
+    }
     for (const k of Object.keys(r)) {
       const m = k.match(/^Fatt\. IT Man Evotech (\d{4})/)
       const imp = m ? numero(r[k]) : null
@@ -131,7 +152,11 @@ export async function analizza(file) {
   for (const f of fatturato) f.id = await idStabile('excel', 'fatturato', f.cliente_id, f.anno, f.fonte)
   for (const t of trattative) t.id = await idStabile('excel', 'trattative', t.cliente_id, t.servizio, t.data_apertura)
   for (const s of scadenze) s.id = await idStabile('excel', 'scadenze', s.cliente_id, s.tipo, s.descrizione, s.data_scadenza)
-  return { clienti, proposte, catalogo, trattative, scadenze, fatturato, saltati }
+  // righe collegate già presenti (stesso id) non si toccano: lo stato di una proposta cambiato a mano resta
+  const nuove = (tabella, l) => { const ids = new Set(righe(tabella).map((x) => x.id)); return l.filter((x) => !ids.has(x.id)) }
+  clienti.push(...aggiornati.values())
+  return { clienti, proposte: nuove('proposte', proposte), catalogo, trattative: nuove('trattative', trattative),
+    scadenze: nuove('scadenze', scadenze), fatturato, saltati, completati: aggiornati.size }
 }
 
 export async function importa(anteprima) {

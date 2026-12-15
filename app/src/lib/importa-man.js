@@ -63,7 +63,9 @@ export async function analizzaMan(file) {
     const c = (piva(r.PartitaIva) && perPiva.get(piva(r.PartitaIva))) || perNome.get(nome.toLowerCase())
     if (c) {
       clienteDa.set(idm, c.id)
-      if (!c.cod_man) clientiAggiornati.push({ ...c, cod_man: idm })
+      // cliente di Open Informatica (es. arrivato da Easyfatt) che è anche cliente IT di Man Evotech
+      const entrambi = c.provenienza === 'Open Informatica'
+      if (!c.cod_man || entrambi) clientiAggiornati.push({ ...c, cod_man: c.cod_man || idm, provenienza: entrambi ? 'Entrambi' : c.provenienza })
     } else {
       const id = await idStabile('clienti', idm)
       clienteDa.set(idm, id)

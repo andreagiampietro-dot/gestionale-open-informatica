@@ -206,10 +206,10 @@ async function cambiaPw() {
 
     <div class="riquadro">
       <h2>Importa dal gestionale Excel</h2>
-      <p class="muto">Carica Gestionale_Open_Informatica.xlsx. I clienti già presenti (stesso codice, partita IVA o nome) vengono saltati, quindi puoi ripetere l'importazione senza creare doppioni.</p>
+      <p class="muto">Carica Gestionale_Open_Informatica.xlsx. I clienti già presenti (stesso codice, partita IVA o nome, ad esempio arrivati da Easyfatt) non vengono duplicati: si aggiungono solo settore, priorità, proposte e gli altri campi ancora vuoti. Puoi ripetere l'importazione senza creare doppioni.</p>
       <input type="file" accept=".xlsx,.xls" @change="sceltoFile" />
       <div v-if="anteprima" style="margin-top:12px">
-        <p>Da importare: <strong>{{ anteprima.clienti.length }}</strong> clienti ({{ anteprima.saltati }} già presenti), {{ anteprima.proposte.length }} proposte,
+        <p>Clienti nuovi: <strong>{{ anteprima.clienti.length - anteprima.completati }}</strong>; già presenti: {{ anteprima.saltati }} (di questi {{ anteprima.completati }} vengono completati nei campi vuoti, senza toccare il resto), {{ anteprima.proposte.length }} proposte,
           {{ anteprima.catalogo.length }} servizi del catalogo, {{ anteprima.trattative.length }} trattative, {{ anteprima.scadenze.length }} scadenze, {{ anteprima.fatturato.length }} righe di fatturato.</p>
         <button class="primario" @click="confermaImport">Importa</button>
         <button @click="anteprima = null">Annulla</button>
