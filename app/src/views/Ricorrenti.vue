@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { cliente, righe, passaFiltroProvenienza } from '../lib/dati.js'
+import { cliente, righe, passaFiltroFonte, stato as statoApp } from '../lib/dati.js'
 import { ricorrenzeVisibili, previsione } from '../lib/ricorrenze.js'
 import { dataIt, euro, giorniDa } from '../lib/costanti.js'
 import Provenienza from '../components/Provenienza.vue'
@@ -18,6 +18,9 @@ const elenco = computed(() => {
     .sort((a, b) => a.prossima.localeCompare(b.prossima))
 })
 const somma = (l) => l.reduce((s, r) => s + r.annuo, 0)
+// vista "Tutti": sotto ogni totale la parte di ciascuna azienda
+const affiancate = computed(() => statoApp.provenienza === 'Tutti')
+const perAzienda = (l) => ['Open Informatica', 'Man Evotech'].map((az) => (az === 'Open Informatica' ? 'Open ' : 'Man ') + euro(somma(l.filter((r) => r.fonte === az)))).join(' · ')
 const attive = computed(() => ricorrenzeVisibili.value.filter((r) => r.stato === 'Attiva'))
 const ritardo = computed(() => ricorrenzeVisibili.value.filter((r) => r.stato === 'In ritardo'))
 const interrotte = computed(() => ricorrenzeVisibili.value.filter((r) => r.stato === 'Interrotta'))
@@ -28,7 +31,7 @@ const nomeMese = (m) => new Date(m + '-01T00:00:00').toLocaleDateString('it-IT',
 // canoni inseriti a mano nelle commesse (con data di rinnovo), per lo scadenziario unico
 const canoniCommesse = computed(() => righe('commesse')
   .filter((c) => c.tipo === 'Canone' && c.stato === 'Attiva' && c.data_rinnovo)
-  .filter((c) => { const x = cliente(c.cliente_id); return x && passaFiltroProvenienza(x.provenienza) }))
+  .filter((c) => cliente(c.cliente_id) && passaFiltroFonte(c.fonte, c.cliente_id)))
 const classeStato = { Attiva: 'verde', 'In ritardo': 'arancio', Interrotta: 'rosso' }
 const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g <= 30 ? 'arancio' : '' }
 </script>
@@ -37,9 +40,9 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g 
   <div class="intestazione"><h1>Ricorrenti e scadenziario</h1>
     <span class="muto">rilevate dalle fatture dal 2023: stessa voce allo stesso cliente a intervalli regolari</span></div>
   <div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-bottom:16px">
-    <div class="kpi"><div class="etichetta">Ricorrenti attive</div><div class="valore">{{ euro(somma(attive)) }}</div><div class="muto">{{ attive.length }} voci · all'anno</div></div>
-    <div class="kpi"><div class="etichetta">Da fatturare o verificare</div><div class="valore">{{ euro(somma(ritardo)) }}</div><div class="muto">{{ ritardo.length }} voci in ritardo · all'anno</div></div>
-    <div class="kpi"><div class="etichetta">Interrotte</div><div class="valore">{{ euro(somma(interrotte)) }}</div><div class="muto">{{ interrotte.length }} voci · valore perso all'anno</div></div>
+    <div class="kpi"><div class="etichetta">Ricorrenti attive</div><div class="valore">{{ euro(somma(attive)) }}</div><div class="muto">{{ attive.length }} voci · all'anno</div><div v-if="affiancate" class="muto">{{ perAzienda(attive) }}</div></div>
+    <div class="kpi"><div class="etichetta">Da fatturare o verificare</div><div class="valore">{{ euro(somma(ritardo)) }}</div><div class="muto">{{ ritardo.length }} voci in ritardo · all'anno</div><div v-if="affiancate" class="muto">{{ perAzienda(ritardo) }}</div></div>
+    <div class="kpi"><div class="etichetta">Interrotte</div><div class="valore">{{ euro(somma(interrotte)) }}</div><div class="muto">{{ interrotte.length }} voci · valore perso all'anno</div><div v-if="affiancate" class="muto">{{ perAzienda(interrotte) }}</div></div>
     <div class="kpi"><div class="etichetta">Prossimi 12 mesi</div><div class="valore">{{ euro(mesi.reduce((s, m) => s + m.totale, 0)) }}</div><div class="muto">previsione</div></div>
   </div>
   <div class="filtri">
@@ -57,7 +60,7 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g 
         <template v-for="r in elenco" :key="r.chiave">
           <tr class="cliccabile" @click="aperta = aperta === r.chiave ? null : r.chiave">
             <td><span class="badge" :class="classeGiorni(r.prossima)">{{ dataIt(r.prossima) }}</span></td>
-            <td><router-link :to="'/clienti/' + r.cliente_id" @click.stop>{{ cliente(r.cliente_id)?.ragione_sociale }}</router-link><br /><Provenienza :valore="cliente(r.cliente_id)?.provenienza" /></td>
+            <td><router-link :to="'/clienti/' + r.cliente_id" @click.stop>{{ cliente(r.cliente_id)?.ragione_sociale }}</router-link><br /><span class="muto">fatturato da </span><Provenienza :valore="r.fonte" /></td>
             <td>{{ r.voce }}<br /><span class="muto">{{ r.categoria }}</span></td>
             <td>{{ r.cadenza }}<br /><span class="muto">{{ r.volte }} fatture</span></td>
             <td>{{ euro(r.importo) }}</td>

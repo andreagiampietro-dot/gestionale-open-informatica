@@ -1,6 +1,6 @@
 # Gestionale clienti Open Informatica
 
-Gestionale per i clienti di Open Informatica e Man Evotech / Man Informatica: anagrafica, scheda cliente con
+Gestionale per i clienti di Open Informatica e Man Evotech (divisione IT, "Man Informatica"): anagrafica, scheda cliente con
 **cosa proporgli**, trattative, scadenze, fatturato, diario attività, cruscotto e cassaforte cifrata delle credenziali.
 Per la parte IT di Man Evotech: commesse e canoni, preventivi, fatture con **rilevamento automatico delle ricorrenze**
 (scadenziario e previsione mese per mese) e **analisi ricavi e bilancio** per anno, categoria, cliente e fornitore.

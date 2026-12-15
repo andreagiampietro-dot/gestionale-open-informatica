@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { righe, cliente, passaFiltroProvenienza } from '../lib/dati.js'
+import { righe, cliente, passaFiltroFonte } from '../lib/dati.js'
 import { STATI_PREVENTIVO, PREVENTIVI_APERTI, dataIt, euro, giorniDa } from '../lib/costanti.js'
 import Provenienza from '../components/Provenienza.vue'
 import ModuloPreventivo from '../components/ModuloPreventivo.vue'
@@ -11,7 +11,7 @@ const cerca = ref('')
 const mod = ref(null)
 const tutti = computed(() => righe('preventivi')
   .map((p) => ({ ...p, c: cliente(p.cliente_id) }))
-  .filter((p) => p.c && passaFiltroProvenienza(p.c.provenienza)))
+  .filter((p) => p.c && passaFiltroFonte(p.fonte, p.cliente_id)))
 const anni = computed(() => [...new Set(tutti.value.map((p) => String(p.data || '').slice(0, 4)).filter(Boolean))].sort().reverse())
 const elenco = computed(() => {
   const q = cerca.value.trim().toLowerCase()

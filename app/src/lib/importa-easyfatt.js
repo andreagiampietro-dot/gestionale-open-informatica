@@ -1,0 +1,222 @@
+// Importazione dei dati Open Informatica da Danea Easyfatt (backup .bef o archivio .eft).
+// La lettura del file la fa l'app Windows (comando leggi_easyfatt); qui si trasformano i dati nel formato del gestionale.
+// Tutto ciò che arriva da Easyfatt ha fonte "Open Informatica". Si può ripetere: le righe già importate
+// (stesso id Easyfatt) vengono aggiornate, non duplicate.
+import { righe, salvaMolte, sincronizza, idStabile as idStabileBase } from './dati.js'
+import { oggi } from './costanti.js'
+
+const FONTE = 'Open Informatica'
+const t = (v) => (v === null || v === undefined || String(v).trim() === '' ? null : String(v).trim())
+const n = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+const piva = (v) => String(v || '').toUpperCase().replace(/^IT/, '').replace(/\W/g, '')
+const tondo = (v) => Math.round(v * 100) / 100
+const idStabile = (tabella, idm) => idStabileBase('easyfatt', tabella, idm)
+const primaRiga = (s) => (t(s) || '').split(/\r?\n/).map((x) => x.trim()).find(Boolean) || null
+
+// stesse categorie usate per i dati Man Evotech
+const CATEGORIE = [
+  ['Sicurezza', /antivirus|bitdefender|vir\.?\s?it|eset|kaspersky|firewall|sonicwall|fortinet|sicurezza|protezione|attacchi|malware|ransomware|endpoint/i],
+  ['Siti web, marketing, privacy', /sito|siti|web|seo|adwords|google ads|e-?commerce|hosting|dominio|wordpress|template|plugin|privacy|gdpr|social|marketing|whist?leblowing|e-?learning|lms|newsletter/i],
+  ['Server e infrastruttura', /server|nas\b|qnap|synology|rete|dns|posta|e-?mail|cloud|virtualizz|vpn|storage|backup|microsoft 365|office 365|exchange/i],
+  ['Hardware e PC', /\bpc\b|notebook|portatile|stampante|monitor|hardware|switch|ups\b|computer|tablet|toner/i],
+  ['Assistenza e canoni IT', /assistenza|manutenzione|contratto|canone|controlli|mantenimento/i],
+  ['Consulenza IT', /consulenza/i],
+  ['Sviluppo software', /sviluppo|piattaforma|gestionale|software|applicazione|\bapp\b/i],
+]
+export function categoria(testo) {
+  for (const [nome, re] of CATEGORIE) if (re.test(testo || '')) return nome
+  return 'Altro'
+}
+
+function indice(tabella) {
+  const m = new Map()
+  for (const r of righe(tabella)) if (r.fonte === FONTE && r.id_esterno) m.set(String(r.id_esterno), r)
+  return m
+}
+
+/** dati: { anagrafiche, documenti, righe } come li restituisce l'app Windows. */
+export async function analizzaEasyfatt(dati) {
+  if (!dati?.anagrafiche || !dati?.documenti) throw new Error('Il file non sembra un archivio Easyfatt.')
+  await sincronizza().catch(() => {})
+
+  const documenti = dati.documenti.filter((d) => d.Data)
+  const vendite = documenti.filter((d) => d.TipoDoc === 'I' || d.TipoDoc === 'N')
+  const ultimaPer = new Map() // IDAnagr -> data ultima fattura
+  for (const d of vendite) if (!ultimaPer.has(d.IDAnagr) || d.Data > ultimaPer.get(d.IDAnagr)) ultimaPer.set(d.IDAnagr, d.Data)
+  const conVendite = new Set(documenti.filter((d) => 'INQC'.includes(d.TipoDoc)).map((d) => d.IDAnagr))
+
+  // --- clienti: collegamento per codice Open (CodAnagr), poi partita IVA, poi nome
+  const perCod = new Map()
+  const perPiva = new Map()
+  const perNome = new Map()
+  for (const c of righe('clienti')) {
+    if (c.cod_open) perCod.set(String(c.cod_open).trim(), c)
+    if (c.piva) perPiva.set(piva(c.piva), c)
+    perNome.set(c.ragione_sociale.trim().toLowerCase(), c)
+  }
+  const clienteDa = new Map() // IDAnagr -> id gestionale
+  const nuoviClienti = []
+  const aggiornati = new Map() // id -> cliente aggiornato (più anagrafiche Easyfatt possono puntare allo stesso cliente)
+  const unAnnoFa = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)
+  for (const a of dati.anagrafiche) {
+    if (!a.Cliente && !conVendite.has(a.IDAnagr)) continue
+    const nome = t(a.Nome) || `Cliente Easyfatt ${a.CodAnagr || a.IDAnagr}`
+    const cod = t(a.CodAnagr)
+    const c = (cod && perCod.get(cod)) || (piva(a.PartitaIva) && perPiva.get(piva(a.PartitaIva))) || perNome.get(nome.toLowerCase())
+    const ultima = ultimaPer.get(a.IDAnagr) || null
+    const telefono = t(a.Tel) || t(a.Cell)
+    if (c) {
+      clienteDa.set(a.IDAnagr, c.id)
+      // si completano solo i campi vuoti: quello che è stato scritto nel gestionale resta com'è
+      const agg = aggiornati.get(c.id) || { ...c }
+      let cambiato = false
+      const metti = (campo, valore) => { if (valore && !agg[campo]) { agg[campo] = valore; cambiato = true } }
+      metti('cod_open', cod)
+      metti('piva', t(a.PartitaIva) || t(a.CodiceFiscale))
+      metti('indirizzo', t(a.Indirizzo))
+      metti('cap', t(a.Cap))
+      metti('citta', t(a.Citta))
+      metti('prov', t(a.Prov))
+      metti('email', t(a.Email) || t(a.Pec))
+      metti('telefono', telefono)
+      metti('referente', t(a.Referente))
+      if (ultima && (!agg.ultima_fattura || ultima > agg.ultima_fattura)) { agg.ultima_fattura = ultima; cambiato = true }
+      // cliente Man Evotech che compra anche da Open Informatica
+      if (agg.provenienza === 'Man Evotech' && ultima) { agg.provenienza = 'Entrambi'; cambiato = true }
+      if (cambiato) aggiornati.set(c.id, agg)
+    } else {
+      const id = await idStabile('clienti', a.IDAnagr)
+      clienteDa.set(a.IDAnagr, id)
+      const nuovo = { id, ragione_sociale: nome, provenienza: FONTE, cod_open: cod, piva: t(a.PartitaIva) || t(a.CodiceFiscale),
+        indirizzo: t(a.Indirizzo), cap: t(a.Cap), citta: t(a.Citta), prov: t(a.Prov), email: t(a.Email) || t(a.Pec),
+        telefono, referente: t(a.Referente), tipo: 'Azienda', ultima_fattura: ultima,
+        stato: ultima ? (ultima >= unAnnoFa ? 'Attivo' : 'Dormiente') : 'Da verificare' }
+      nuoviClienti.push(nuovo)
+      perNome.set(nome.toLowerCase(), nuovo)
+    }
+  }
+
+  const clientiAggiornati = [...aggiornati.values()]
+
+  // --- righe dei documenti, raggruppate per documento
+  const righeDi = new Map()
+  for (const r of dati.righe || []) {
+    if (!righeDi.has(r.IDDoc)) righeDi.set(r.IDDoc, [])
+    righeDi.get(r.IDDoc).push(r)
+  }
+  for (const l of righeDi.values()) l.sort((a, b) => a.IDDocRiga - b.IDDocRiga)
+
+  // --- fatture e note di credito (le note di credito hanno importi negativi)
+  const fattEsist = indice('fatture')
+  const lineeEsist = new Map(righe('fatture_linee').filter((l) => String(l.id_esterno || '').startsWith('easyfatt-')).map((l) => [l.id_esterno, l]))
+  const fatture = []
+  const lineeFatt = []
+  let senzaCliente = 0
+  for (const d of vendite) {
+    const cliente_id = clienteDa.get(d.IDAnagr)
+    if (!cliente_id) { senzaCliente++; continue }
+    const idm = String(d.IDDoc)
+    const prima = fattEsist.get(idm)
+    const segno = d.TipoDoc === 'N' ? -1 : 1
+    const f = { ...(prima || {}), id: prima?.id || await idStabile('fatture', idm), cliente_id, fonte: FONTE, id_esterno: idm,
+      numero: (d.TipoDoc === 'N' ? 'NC ' : '') + (t(d.NumDoc) || ''), data: d.Data,
+      imponibile: n(d.TotNetto), totale: segno * Math.abs(n(d.TotDoc) || 0),
+      pagata: d.Pagam_Saldato ? 1 : 0, da_pagare: d.Pagam_Saldato ? 0 : n(d.Pagam_ImportoDaSaldare) }
+    fatture.push(f)
+    for (const r of righeDi.get(d.IDDoc) || []) {
+      const imp = n(r.ImportoNettoRiga)
+      if (!imp) continue // righe solo descrittive
+      const idr = 'easyfatt-' + r.IDDocRiga
+      const pr = lineeEsist.get(idr)
+      const titolo = primaRiga(r.Desc)
+      lineeFatt.push({ ...(pr || {}), id: pr?.id || await idStabile('fatture_linee', r.IDDocRiga), fattura_id: f.id, id_esterno: idr,
+        titolo: titolo ? titolo.slice(0, 250) : null, descrizione: t(r.Desc), quantita: n(r.Qta), imponibile: segno * Math.abs(imp),
+        categoria: categoria(r.Desc) })
+    }
+  }
+
+  // --- preventivi (Q) e ordini cliente (C)
+  const prevEsist = indice('preventivi')
+  const preventivi = []
+  const lineePrev = []
+  for (const d of documenti.filter((x) => x.TipoDoc === 'Q' || x.TipoDoc === 'C')) {
+    const cliente_id = clienteDa.get(d.IDAnagr)
+    if (!cliente_id) continue
+    const idm = String(d.IDDoc)
+    const prima = prevEsist.get(idm)
+    const ordine = d.TipoDoc === 'C'
+    const linee = (righeDi.get(d.IDDoc) || []).filter((r) => t(r.Desc) || n(r.ImportoNettoRiga))
+    const p = { ...(prima || {}), id: prima?.id || await idStabile('preventivi', idm), cliente_id, fonte: FONTE, id_esterno: idm,
+      numero: (ordine ? 'Ordine ' : '') + (t(d.NumDoc) || ''), data: d.Data,
+      descrizione: primaRiga(linee[0]?.Desc)?.slice(0, 250) || (ordine ? 'Ordine cliente' : 'Preventivo'),
+      stato: ordine ? (d.StatoOrdine === 'Concl' ? 'Fatturato' : 'Accettato') : prima?.stato || 'Trasmesso',
+      fatturato: ordine && d.StatoOrdine === 'Concl' ? 1 : 0, totale: n(d.TotNetto) }
+    preventivi.push(p)
+    linee.forEach((r, i) => lineePrev.push({ preventivo_id: p.id, ordine: i + 1, titolo: primaRiga(r.Desc)?.slice(0, 250) || null,
+      descrizione: t(r.Desc), quantita: n(r.Qta), totale: n(r.ImportoNettoRiga) }))
+  }
+  const idPrev = new Set(preventivi.map((p) => p.id))
+  const lineePrevVecchie = righe('preventivi_linee').filter((l) => idPrev.has(l.preventivo_id))
+
+  // --- bilancio per anno e acquisti per fornitore
+  const anni = {}
+  const anno = (d) => (anni[d.Data.slice(0, 4)] ||= { ricavi: 0, acquisti: 0, non_pagato: 0 })
+  const perFornitore = new Map()
+  for (const d of documenti) {
+    if (d.TipoDoc === 'I' || d.TipoDoc === 'N') {
+      anno(d).ricavi += n(d.TotNetto) || 0
+      if (d.TipoDoc === 'I' && !d.Pagam_Saldato) anno(d).non_pagato += n(d.Pagam_ImportoDaSaldare) || 0
+    } else if (d.TipoDoc === 'U' || d.TipoDoc === 'V') {
+      anno(d).acquisti += n(d.TotNetto) || 0
+      const fornitore = t(d.Anagr_Nome) || 'Senza nome'
+      const k = d.Data.slice(0, 4) + '|' + fornitore
+      const x = perFornitore.get(k) || { anno: Number(d.Data.slice(0, 4)), fornitore, importo: 0, n_fatture: 0 }
+      x.importo += n(d.TotNetto) || 0
+      if (d.TipoDoc === 'U') x.n_fatture++
+      perFornitore.set(k, x)
+    }
+  }
+  const bilEsist = new Map(righe('bilancio').filter((b) => b.fonte === FONTE).map((b) => [String(b.anno), b]))
+  const bilancio = []
+  for (const [a, v] of Object.entries(anni)) {
+    const prima = bilEsist.get(a)
+    bilancio.push({ ...(prima || {}), id: prima?.id || await idStabile('bilancio', a), anno: Number(a), fonte: FONTE,
+      ricavi: tondo(v.ricavi), acquisti: tondo(v.acquisti), non_pagato: tondo(v.non_pagato) })
+  }
+  const acqEsist = new Map(righe('acquisti').filter((a) => a.fonte === FONTE).map((a) => [a.anno + '|' + a.fornitore, a]))
+  const acquisti = []
+  for (const [k, v] of perFornitore) {
+    const prima = acqEsist.get(k)
+    acquisti.push({ ...(prima || {}), id: prima?.id || await idStabile('acquisti', k), ...v, importo: tondo(v.importo), fonte: FONTE })
+  }
+
+  // --- fatturato per cliente e anno (colonna "Fatturato 3 anni" e scheda cliente)
+  const fattPer = new Map()
+  for (const f of fatture) {
+    const k = f.cliente_id + '|' + f.data.slice(0, 4)
+    fattPer.set(k, (fattPer.get(k) || 0) + (f.imponibile || 0))
+  }
+  const fatturato = []
+  for (const [k, importo] of fattPer) {
+    const [cliente_id, a] = k.split('|')
+    fatturato.push({ id: await idStabile('fatturato', cliente_id, a), cliente_id, anno: Number(a), fonte: FONTE, importo: tondo(importo) })
+  }
+
+  const date = vendite.map((d) => d.Data).sort()
+  return { nuoviClienti, clientiAggiornati, fatture, lineeFatt, preventivi, lineePrev, lineePrevVecchie, bilancio, acquisti, fatturato,
+    senzaCliente, dal: date[0], al: date[date.length - 1] || oggi(),
+    ricavi: tondo(vendite.reduce((s, d) => s + (n(d.TotNetto) || 0), 0)),
+    fornitori: new Set([...perFornitore.values()].map((x) => x.fornitore)).size }
+}
+
+export async function importaEasyfatt(a) {
+  await salvaMolte('clienti', [...a.nuoviClienti, ...a.clientiAggiornati])
+  await salvaMolte('fatture', a.fatture)
+  await salvaMolte('fatture_linee', a.lineeFatt)
+  await salvaMolte('preventivi', a.preventivi)
+  if (a.lineePrevVecchie.length) await salvaMolte('preventivi_linee', a.lineePrevVecchie.map((l) => ({ ...l, deleted: 1 })))
+  await salvaMolte('preventivi_linee', a.lineePrev)
+  await salvaMolte('bilancio', a.bilancio)
+  await salvaMolte('acquisti', a.acquisti)
+  await salvaMolte('fatturato', a.fatturato)
+}

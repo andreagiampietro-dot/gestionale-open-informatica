@@ -5,9 +5,11 @@ import { stato, esci, sincronizza, impostazione, salvaImpostazione, cambiaPasswo
 import { token } from '../lib/api.js'
 import CollegaServer from '../components/CollegaServer.vue'
 import { chiama, indirizzoServer } from '../lib/api.js'
-import { desktop } from '../lib/piattaforma.js'
+import { desktop, leggiEasyfatt } from '../lib/piattaforma.js'
 import { analizza, importa } from '../lib/importa.js'
 import { analizzaMan, importaMan } from '../lib/importa-man.js'
+import { analizzaEasyfatt, importaEasyfatt } from '../lib/importa-easyfatt.js'
+import { euro, dataIt } from '../lib/costanti.js'
 
 // --- app Windows: password locale e server
 const pl = ref({ attuale: '', nuova: '', ripeti: '' })
@@ -82,6 +84,38 @@ async function confermaMan() {
   await importaMan(a)
   msgMan.value = 'Importazione completata. Invio al server…'
   try { await sincronizza(); msgMan.value += ' fatto.' } catch (err) { msgMan.value += ' non riuscito (' + err.message + '): riproverò in automatico.' }
+}
+
+// --- importazione Easyfatt (Open Informatica)
+const anteprimaEf = ref(null)
+const msgEf = ref('')
+const occupatoEf = ref(false)
+async function scegliEasyfatt() {
+  msgEf.value = ''
+  anteprimaEf.value = null
+  occupatoEf.value = true
+  try {
+    const letto = await leggiEasyfatt()
+    if (letto) {
+      msgEf.value = 'Analisi dei dati…'
+      anteprimaEf.value = await analizzaEasyfatt(letto.dati)
+      msgEf.value = ''
+    }
+  } catch (err) {
+    msgEf.value = 'Errore: ' + (err?.message || err)
+  } finally {
+    occupatoEf.value = false
+  }
+}
+async function confermaEasyfatt() {
+  const a = anteprimaEf.value
+  anteprimaEf.value = null
+  msgEf.value = 'Importazione in corso…'
+  await importaEasyfatt(a)
+  msgEf.value = 'Importazione completata.'
+  if (!token()) return
+  msgEf.value += ' Invio al server…'
+  try { await sincronizza(); msgEf.value += ' fatto.' } catch (err) { msgEf.value += ' non riuscito (' + err.message + '): riproverò in automatico.' }
 }
 
 // --- verifica in due passaggi
@@ -194,6 +228,25 @@ async function cambiaPw() {
         <button class="primario" @click="confermaMan">Importa</button> <button @click="anteprimaMan = null">Annulla</button>
       </div>
       <p v-if="msgMan">{{ msgMan }}</p>
+    </div>
+
+    <div class="riquadro">
+      <h2>Importa da Danea Easyfatt (Open Informatica)</h2>
+      <template v-if="desktop">
+        <p class="muto">Scegli il backup di Easyfatt (.bef) o l'archivio (.eft): il file viene letto in sola lettura su una copia, Easyfatt non viene toccato.
+          Clienti, fatture, note di credito, preventivi, ordini e acquisti da fornitori entrano come <strong>Open Informatica</strong>.
+          Puoi ripetere l'importazione quando vuoi: i documenti già importati vengono aggiornati, senza doppioni.</p>
+        <button :disabled="occupatoEf" @click="scegliEasyfatt">{{ occupatoEf ? 'Lettura in corso…' : 'Scegli il backup Easyfatt…' }}</button>
+        <div v-if="anteprimaEf" style="margin-top:12px">
+          <p>{{ anteprimaEf.fatture.length }} fatture e note di credito dal {{ dataIt(anteprimaEf.dal) }} al {{ dataIt(anteprimaEf.al) }} ({{ euro(anteprimaEf.ricavi) }} imponibile)
+            con {{ anteprimaEf.lineeFatt.length }} righe, {{ anteprimaEf.preventivi.length }} preventivi e ordini, bilancio di {{ anteprimaEf.bilancio.length }} anni,
+            acquisti da {{ anteprimaEf.fornitori }} fornitori.
+            Clienti nuovi: {{ anteprimaEf.nuoviClienti.length }}, clienti già presenti completati: {{ anteprimaEf.clientiAggiornati.length }}<span v-if="anteprimaEf.senzaCliente">, documenti senza cliente: {{ anteprimaEf.senzaCliente }}</span>.</p>
+          <button class="primario" @click="confermaEasyfatt">Importa</button> <button @click="anteprimaEf = null">Annulla</button>
+        </div>
+      </template>
+      <p v-else class="muto">L'importazione da Easyfatt si fa dall'app Windows, sul PC dove c'è il backup. Se l'app è collegata a questo server, i dati arrivano qui con la sincronizzazione.</p>
+      <p v-if="msgEf">{{ msgEf }}</p>
     </div>
 
     <div v-if="token()" class="riquadro">

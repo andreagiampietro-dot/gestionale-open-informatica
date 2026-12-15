@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { clientiVisibili, righe, salva, stato } from '../lib/dati.js'
+import { clientiVisibili, righe, salva, stato, passaFiltroFonte } from '../lib/dati.js'
 import { PRIORITA, STATI_CLIENTE, dataIt, giorniDa, euro } from '../lib/costanti.js'
 import Provenienza from '../components/Provenienza.vue'
 import Finestra from '../components/Finestra.vue'
@@ -28,7 +28,7 @@ const propostePerCliente = computed(() => {
 const annoCorrente = new Date().getFullYear()
 const fattPerCliente = computed(() => {
   const m = {}
-  for (const f of righe('fatturato')) if (f.anno >= annoCorrente - 2) m[f.cliente_id] = (m[f.cliente_id] || 0) + (Number(f.importo) || 0)
+  for (const f of righe('fatturato')) if (f.anno >= annoCorrente - 2 && passaFiltroFonte(f.fonte, f.cliente_id)) m[f.cliente_id] = (m[f.cliente_id] || 0) + (Number(f.importo) || 0)
   return m
 })
 const serviziProposti = computed(() => [...new Set(righe('proposte').map((p) => p.servizio))].sort())

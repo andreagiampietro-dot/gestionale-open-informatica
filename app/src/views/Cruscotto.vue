@@ -1,8 +1,9 @@
 <script setup>
 import { computed } from 'vue'
-import { stato, righe, clientiVisibili, cliente, passaFiltroProvenienza } from '../lib/dati.js'
+import { stato, righe, clientiVisibili, cliente, passaFiltroProvenienza, passaFiltroFonte } from '../lib/dati.js'
 import { FASI_APERTE, PREVENTIVI_APERTI, giorniDa, dataIt, euro, oggi } from '../lib/costanti.js'
 import Provenienza from '../components/Provenienza.vue'
+import { ricorrenzeVisibili } from '../lib/ricorrenze.js'
 
 const visibile = (r) => {
   const c = cliente(r.cliente_id)
@@ -15,11 +16,16 @@ const scadenze = computed(() => righe('scadenze').filter(visibile)
   .filter((s) => !['Rinnovato', 'Chiuso'].includes(s.stato) && s.data_scadenza && giorniDa(s.data_scadenza) <= 90)
   .sort((a, b) => a.data_scadenza.localeCompare(b.data_scadenza)))
 
-const canoni = computed(() => righe('commesse').filter(visibile).filter((c) => c.tipo === 'Canone' && c.stato === 'Attiva'))
-const preventiviAperti = computed(() => righe('preventivi').filter(visibile).filter((p) => PREVENTIVI_APERTI.includes(p.stato)))
+const documentoVisibile = (r) => cliente(r.cliente_id) && passaFiltroFonte(r.fonte, r.cliente_id)
+const canoni = computed(() => righe('commesse').filter(documentoVisibile).filter((c) => c.tipo === 'Canone' && c.stato === 'Attiva'))
+const preventiviAperti = computed(() => righe('preventivi').filter(documentoVisibile).filter((p) => PREVENTIVI_APERTI.includes(p.stato)))
 const rinnovi = computed(() => canoni.value.filter((c) => c.data_rinnovo && giorniDa(c.data_rinnovo) <= 60)
   .sort((a, b) => a.data_rinnovo.localeCompare(b.data_rinnovo)))
 const somma = (l, k) => l.reduce((t, r) => t + (Number(r[k]) || 0), 0)
+// entrate ricorrenti: voci rilevate dalle fatture (stesso calcolo della pagina Ricorrenti)
+const ricorrentiAttive = computed(() => ricorrenzeVisibili.value.filter((r) => r.stato === 'Attiva'))
+const ricorrentiPerAzienda = computed(() => stato.provenienza !== 'Tutti' ? '' : ['Open Informatica', 'Man Evotech']
+  .map((az) => (az === 'Open Informatica' ? 'Open ' : 'Man ') + euro(somma(ricorrentiAttive.value.filter((r) => r.fonte === az), 'annuo'))).join(' · '))
 
 const perGruppo = (campo) => computed(() => {
   const m = {}
@@ -62,7 +68,7 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g 
   <h1>Cruscotto <span class="muto" style="font-size:13px;font-weight:400">{{ stato.provenienza === 'Tutti' ? 'tutti i clienti' : stato.provenienza }} · {{ dataIt(oggi()) }}</span></h1>
   <div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px">
     <div class="kpi"><div class="etichetta">Clienti</div><div class="valore">{{ clientiVisibili.length }}</div></div>
-    <router-link to="/commesse" class="kpi" style="color:inherit;text-decoration:none"><div class="etichetta">Entrate ricorrenti annue</div><div class="valore">{{ euro(somma(canoni, 'importo_annuo')) }}</div><div class="muto">{{ canoni.length }} canoni attivi</div></router-link>
+    <router-link to="/ricorrenti" class="kpi" style="color:inherit;text-decoration:none"><div class="etichetta">Entrate ricorrenti annue</div><div class="valore">{{ euro(somma(ricorrentiAttive, 'annuo')) }}</div><div class="muto">{{ ricorrentiAttive.length }} voci attive dalle fatture</div><div v-if="ricorrentiPerAzienda" class="muto">{{ ricorrentiPerAzienda }}</div></router-link>
     <router-link to="/preventivi" class="kpi" style="color:inherit;text-decoration:none"><div class="etichetta">Preventivi aperti</div><div class="valore">{{ euro(somma(preventiviAperti, 'totale')) }}</div><div class="muto">{{ preventiviAperti.length }} preventivi</div></router-link>
     <div class="kpi"><div class="etichetta">Trattative aperte</div><div class="valore">{{ aperte.length }}</div></div>
     <div class="kpi"><div class="etichetta">Valore aperto una tantum</div><div class="valore">{{ euro(somma(aperte, 'valore_una_tantum')) }}</div></div>

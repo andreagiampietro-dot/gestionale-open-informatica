@@ -1,7 +1,7 @@
 export const PROVENIENZE = ['Open Informatica', 'Man Evotech', 'Entrambi']
 export const ETICHETTA_PROVENIENZA = {
   'Open Informatica': 'Open Informatica',
-  'Man Evotech': 'Man Evotech / Man Informatica',
+  'Man Evotech': 'Man Evotech',
   Entrambi: 'Entrambi',
 }
 export const TIPI_CLIENTE = ['Azienda', 'Professionista', 'Ente', 'Privato', 'Partner IT']

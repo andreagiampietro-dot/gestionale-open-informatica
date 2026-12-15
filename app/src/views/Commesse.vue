@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { righe, cliente, passaFiltroProvenienza } from '../lib/dati.js'
+import { righe, cliente, passaFiltroFonte } from '../lib/dati.js'
 import { dataIt, euro, giorniDa } from '../lib/costanti.js'
 import Provenienza from '../components/Provenienza.vue'
 import ModuloCommessa from '../components/ModuloCommessa.vue'
@@ -11,7 +11,7 @@ const cerca = ref('')
 const mod = ref(null)
 const tutte = computed(() => righe('commesse')
   .map((c) => ({ ...c, c: cliente(c.cliente_id) }))
-  .filter((c) => c.c && passaFiltroProvenienza(c.c.provenienza))
+  .filter((c) => c.c && passaFiltroFonte(c.fonte, c.cliente_id))
   .filter((c) => !fonte.value || c.fonte === fonte.value))
 const elenco = computed(() => {
   const q = cerca.value.trim().toLowerCase()

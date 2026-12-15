@@ -9,7 +9,7 @@ import PrimoAvvio from './views/PrimoAvvio.vue'
 const opzioni = [
   ['Tutti', 'Tutti'],
   ['Open Informatica', 'Open Informatica'],
-  ['Man Evotech', 'Man Evotech / Man Informatica'],
+  ['Man Evotech', 'Man Evotech'],
   ['Entrambi', 'Entrambi'],
 ]
 const statoSync = computed(() => {
@@ -45,7 +45,7 @@ const statoSync = computed(() => {
     </nav>
     <main class="principale">
       <div class="barra">
-        <span class="muto">Provenienza</span>
+        <span class="muto" title="Tutti: le due aziende affiancate. Open Informatica / Man Evotech: solo i clienti e i documenti di quella azienda (i clienti in comune compaiono in entrambe). Entrambi: solo i clienti in comune.">Azienda</span>
         <div class="segmenti">
           <button v-for="[v, t] in opzioni" :key="v" :class="{ attivo: stato.provenienza === v }" @click="impostaProvenienza(v)">{{ t }}</button>
         </div>

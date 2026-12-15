@@ -11,3 +11,13 @@ export async function apriLink(url) {
     window.open(url, '_blank', 'noopener')
   }
 }
+
+/** App Windows: fa scegliere un backup Easyfatt e lo legge. Restituisce { percorso, dati } o null se annullato. */
+export async function leggiEasyfatt() {
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const percorso = await open({ multiple: false, directory: false, title: 'Scegli il backup di Easyfatt',
+    filters: [{ name: 'Backup o archivio Easyfatt', extensions: ['bef', 'eft'] }] })
+  if (!percorso) return null
+  const { invoke } = await import('@tauri-apps/api/core')
+  return { percorso, dati: await invoke('leggi_easyfatt', { percorso }) }
+}

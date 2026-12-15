@@ -373,9 +373,30 @@ export function righe(tabella) {
   return Object.values(stato.tabelle[tabella]).filter((r) => !r.deleted)
 }
 
+/** Clienti: "Open Informatica" e "Man Evotech" mostrano anche i clienti in comune ("Entrambi"). */
 export function passaFiltroProvenienza(provenienza) {
   const f = stato.provenienza
-  return f === 'Tutti' || provenienza === f
+  if (f === 'Tutti' || provenienza === f) return true
+  return provenienza === 'Entrambi' && (f === 'Open Informatica' || f === 'Man Evotech')
+}
+
+/** Azienda che ha emesso un documento: "Man Evotech IT" e simili valgono come Man Evotech. */
+export function fonteDi(fonte) {
+  return String(fonte || '').startsWith('Man Evotech') ? 'Man Evotech' : fonte || null
+}
+
+/**
+ * Documenti (fatture, commesse, preventivi, canoni, bilancio, acquisti): si filtra per azienda che li ha emessi,
+ * così i numeri di Open Informatica e di Man Evotech restano separati anche per i clienti in comune.
+ * "Entrambi" mostra tutti i documenti dei clienti in comune.
+ */
+export function passaFiltroFonte(fonte, clienteId) {
+  const f = stato.provenienza
+  if (f === 'Tutti') return true
+  const c = clienteId ? cliente(clienteId) : null
+  if (f === 'Entrambi') return clienteId ? c?.provenienza === 'Entrambi' : true
+  const x = fonteDi(fonte) || c?.provenienza
+  return x === f
 }
 
 export const clientiVisibili = computed(() =>

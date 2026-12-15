@@ -7,6 +7,9 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+env:
+  FB_SHA256: 082F2143CA801441A95E2E88D5A06E7E6083D13EF33FCFA8F216EBFA177C71FD
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -26,6 +29,14 @@ jobs:
       - name: Dipendenze
         working-directory: app
         run: npm ci
+      - name: Motore Firebird 2.5 incorporato (lettura backup Easyfatt)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/FirebirdSQL/firebird/releases/download/R2_5_9/Firebird-2.5.9.27139-0_x64_embed.zip"
+          Invoke-WebRequest -Uri $url -OutFile fb.zip
+          $hash = (Get-FileHash fb.zip -Algorithm SHA256).Hash
+          if ($hash -ne "${{ env.FB_SHA256 }}") { throw "Checksum Firebird inatteso: $hash" }
+          Expand-Archive fb.zip -DestinationPath app/src-tauri/firebird -Force
       - name: Build installer
         uses: tauri-apps/tauri-action@v0
         env:

@@ -124,6 +124,19 @@ L'app funziona anche **senza server**: si può installare subito, prima di tutto
 - La password locale e quella del server sono indipendenti; si cambiano da Impostazioni.
 - Le importazioni usano codici fissi ricavati dal file d'origine: importare lo stesso file sul PC e sul web non crea doppioni.
   Importa però sempre prima il gestionale Excel e poi l'export Man Evotech.
+- **Danea Easyfatt (Open Informatica)**: *Impostazioni → Importa da Danea Easyfatt* e scegli il backup `.bef`
+  (o l'archivio `.eft`). L'app lo legge su una copia temporanea con il motore Firebird 2.5 incorporato
+  (installato con l'app), quindi Easyfatt non viene toccato. Entrano clienti, fatture, note di credito, preventivi,
+  ordini e acquisti da fornitori, tutti come *Open Informatica*. Si può ripetere quando si vuole, senza doppioni.
+  Dalla versione web non si importa: i dati arrivano con la sincronizzazione dall'app collegata al server.
+- **Aggiornare l'app**: scarica il nuovo installer e avvialo sopra la versione installata; i dati restano.
+
+### Le due aziende
+
+Il selettore *Azienda* in alto separa i dati: *Open Informatica* e *Man Evotech* mostrano solo documenti, canoni,
+preventivi e bilancio di quell'azienda (i clienti in comune compaiono in tutte e due, con i soli documenti
+di quella azienda); *Entrambi* mostra solo i clienti in comune; *Tutti* mette le due aziende affiancate con il totale.
+"Man Informatica" è il nome della divisione IT di Man Evotech: nel gestionale è sempre *Man Evotech*.
 
 ## 9. Aggiornamenti
 

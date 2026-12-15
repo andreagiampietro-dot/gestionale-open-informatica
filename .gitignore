@@ -5,3 +5,4 @@ server/public/assets/
 server/public/index.html
 *.log
 .DS_Store
+app/src-tauri/firebird/

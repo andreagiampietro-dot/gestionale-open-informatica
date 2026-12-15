@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { righe, cliente, passaFiltroProvenienza } from '../lib/dati.js'
-import { ricorrenzeVisibili, normalizza } from '../lib/ricorrenze.js'
+import { stato, righe, cliente, passaFiltroFonte, fonteDi } from '../lib/dati.js'
+import { ricorrenzeVisibili, chiaveRicorrenza } from '../lib/ricorrenze.js'
 import { euro } from '../lib/costanti.js'
 
 const soglia = ref(50000)
@@ -10,14 +10,17 @@ const annoTop = ref(String(new Date().getFullYear()))
 
 const fatture = computed(() => righe('fatture').filter((f) => {
   const c = cliente(f.cliente_id)
-  return c && f.data && passaFiltroProvenienza(c.provenienza) && !(escludi.value && Number(f.imponibile) > soglia.value)
+  return c && f.data && passaFiltroFonte(f.fonte, f.cliente_id) && !(escludi.value && Number(f.imponibile) > soglia.value)
 }))
 const straordinarie = computed(() => righe('fatture').filter((f) => Number(f.imponibile) > soglia.value)
-  .filter((f) => { const c = cliente(f.cliente_id); return c && passaFiltroProvenienza(c.provenienza) }))
+  .filter((f) => cliente(f.cliente_id) && passaFiltroFonte(f.fonte, f.cliente_id)))
 const fatturePerId = computed(() => new Map(fatture.value.map((f) => [f.id, f])))
 const chiaviRicorrenti = computed(() => new Set(ricorrenzeVisibili.value.map((r) => r.chiave)))
 
 // data dell'ultimo dato, per il confronto "da inizio anno" con lo stesso periodo dell'anno prima
+// vista "Tutti": le due aziende affiancate
+const affiancate = computed(() => stato.provenienza === 'Tutti')
+const AZIENDE = ['Open Informatica', 'Man Evotech']
 const ultimaData = computed(() => fatture.value.reduce((m, f) => (f.data > m ? f.data : m), ''))
 const anni = computed(() => {
   const m = {}
@@ -29,9 +32,11 @@ const anni = computed(() => {
   const mmgg = ultimaData.value.slice(5)
   for (const f of fatture.value) {
     const a = f.data.slice(0, 4)
-    const r = (m[a] ||= { anno: a, totale: 0, periodo: 0, fatture: 0, clienti: new Set(), nuovi: new Set(), insoluto: 0, ricorrente: 0 })
+    const r = (m[a] ||= { anno: a, totale: 0, periodo: 0, fatture: 0, clienti: new Set(), nuovi: new Set(), insoluto: 0, ricorrente: 0, perFonte: {} })
     const imp = Number(f.imponibile) || 0
     r.totale += imp
+    const az = fonteDi(f.fonte) || 'Altro'
+    r.perFonte[az] = (r.perFonte[az] || 0) + imp
     if (f.data.slice(5) <= mmgg) r.periodo += imp
     r.fatture++
     r.clienti.add(f.cliente_id)
@@ -41,7 +46,7 @@ const anni = computed(() => {
   for (const l of righe('fatture_linee')) {
     const f = fatturePerId.value.get(l.fattura_id)
     if (!f) continue
-    const k = f.cliente_id + '|' + (normalizza(l.titolo) || normalizza(l.descrizione).slice(0, 60))
+    const k = chiaveRicorrenza(f, l)
     if (chiaviRicorrenti.value.has(k)) m[f.data.slice(0, 4)].ricorrente += Number(l.imponibile) || 0
   }
   return Object.values(m).sort((a, b) => a.anno.localeCompare(b.anno))
@@ -89,16 +94,32 @@ const top = computed(() => {
 })
 const insoluti = computed(() => fatture.value.filter((f) => Number(f.da_pagare) > 0).sort((a, b) => a.data.localeCompare(b.data)))
 // bilancio IT (ricavi, acquisti, costo ore) dall'export Man Evotech
-const bilancio = computed(() => righe('bilancio').slice().sort((a, b) => a.anno - b.anno).map((b) => {
+function calcolaBilancio(b) {
   const ricavi = (Number(b.ricavi) || 0) - (escludi.value ? Number(b.straordinario) || 0 : 0)
   const acquisti = (Number(b.acquisti) || 0) - (Number(b.personale_in_acquisti) || 0)
   const costo = Number(b.costo_ore) || 0
   const margine = ricavi - acquisti - costo
   return { ...b, ricaviNetti: ricavi, acquistiNetti: acquisti, margine, perc: ricavi ? Math.round((margine / ricavi) * 100) : null,
     orario: b.ore ? ricavi / b.ore : null }
-}))
+}
+const bilancioPer = (az) => righe('bilancio').filter((b) => fonteDi(b.fonte) === az).sort((a, b) => a.anno - b.anno).map(calcolaBilancio)
+// Open Informatica: ricavi e acquisti da Easyfatt (niente costo ore: il lavoro è di Andrea e dei collaboratori pagati come fornitori)
+const bilancioOpen = computed(() => (['Tutti', 'Open Informatica'].includes(stato.provenienza) ? bilancioPer('Open Informatica') : []))
+const bilancioMan = computed(() => (['Tutti', 'Man Evotech'].includes(stato.provenienza) ? bilancioPer('Man Evotech') : []))
+const bilancioInsieme = computed(() => {
+  const m = {}
+  for (const [az, l] of [['Open Informatica', bilancioOpen.value], ['Man Evotech', bilancioMan.value]]) {
+    for (const b of l) (m[b.anno] ||= { anno: b.anno })[az] = b
+  }
+  return Object.values(m).sort((a, b) => a.anno - b.anno).map((r) => {
+    const o = r['Open Informatica']
+    const x = r['Man Evotech']
+    return { ...r, ricavi: (o?.ricaviNetti || 0) + (x?.ricaviNetti || 0), margine: (o?.margine || 0) + (x?.margine || 0) }
+  })
+})
 const annoFornitori = ref(String(new Date().getFullYear()))
-const fornitori = computed(() => righe('acquisti').filter((a) => String(a.anno) === annoFornitori.value)
+const acquistiVisibili = computed(() => righe('acquisti').filter((a) => passaFiltroFonte(a.fonte)))
+const fornitori = computed(() => acquistiVisibili.value.filter((a) => String(a.anno) === annoFornitori.value)
   .sort((a, b) => (Number(b.importo) || 0) - (Number(a.importo) || 0)).slice(0, 15))
 const pct = (x) => (x === null ? '' : (x > 0 ? '+' : '') + x + '%')
 </script>
@@ -106,6 +127,7 @@ const pct = (x) => (x === null ? '' : (x > 0 ? '+' : '') + x + '%')
 <template>
   <div class="intestazione">
     <h1>Analisi ricavi IT</h1>
+    <span class="muto">{{ stato.provenienza === 'Tutti' ? 'Open Informatica e Man Evotech affiancate' : stato.provenienza === 'Entrambi' ? 'clienti in comune' : stato.provenienza }}</span>
     <span class="muto">dalle fatture importate · dati fino al {{ ultimaData.split('-').reverse().join('/') }}</span>
     <div class="destra">
       <label class="muto"><input v-model="escludi" type="checkbox" /> escludi fatture straordinarie sopra</label>
@@ -125,11 +147,12 @@ const pct = (x) => (x === null ? '' : (x > 0 ? '+' : '') + x + '%')
   <div class="riquadro">
     <h2>Andamento per anno</h2>
     <table>
-      <thead><tr><th>Anno</th><th style="width:35%"></th><th>Ricavi</th><th>vs anno prima</th><th>di cui ricorrenti</th><th>Fatture</th><th>Clienti</th><th>Nuovi clienti</th><th>Medio per cliente</th></tr></thead>
+      <thead><tr><th>Anno</th><th style="width:30%"></th><th v-for="az in affiancate ? AZIENDE : []" :key="az">{{ az }}</th><th>{{ affiancate ? 'Totale' : 'Ricavi' }}</th><th>vs anno prima</th><th>di cui ricorrenti</th><th>Fatture</th><th>Clienti</th><th>Nuovi clienti</th><th>Medio per cliente</th></tr></thead>
       <tr v-for="(a, i) in anni" :key="a.anno">
         <td><strong>{{ a.anno }}</strong></td>
         <td><div style="display:flex;height:12px"><div :style="{ width: (a.ricorrente / maxAnno) * 100 + '%', background: 'var(--verde)' }"></div><div :style="{ width: ((a.totale - a.ricorrente) / maxAnno) * 100 + '%', background: 'var(--blu)' }"></div></div></td>
-        <td>{{ euro(a.totale) }}</td>
+        <td v-for="az in affiancate ? AZIENDE : []" :key="az">{{ euro(a.perFonte[az] || 0) }}</td>
+        <td><strong v-if="affiancate">{{ euro(a.totale) }}</strong><template v-else>{{ euro(a.totale) }}</template></td>
         <td :style="{ color: variazione(a, i) >= 0 ? 'var(--verde)' : 'var(--rosso)' }">{{ pct(variazione(a, i)) }}</td>
         <td>{{ euro(a.ricorrente) }} <span class="muto">{{ a.totale ? Math.round((a.ricorrente / a.totale) * 100) + '%' : '' }}</span></td>
         <td>{{ a.fatture }}</td><td>{{ a.clienti.size }}</td><td>{{ a.nuovi.size }}</td><td>{{ euro(a.totale / (a.clienti.size || 1)) }}</td>
@@ -138,11 +161,38 @@ const pct = (x) => (x === null ? '' : (x > 0 ? '+' : '') + x + '%')
     <p class="muto">Verde: voci ricorrenti (canoni, abbonamenti, servizi periodici). Blu: lavori una tantum.</p>
   </div>
 
-  <div v-if="bilancio.length" class="riquadro">
-    <h2>Bilancio IT (indicativo)</h2>
+  <div v-if="bilancioOpen.length && bilancioMan.length" class="riquadro">
+    <h2>Open Informatica e Man Evotech insieme</h2>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>Anno</th><th>Ricavi Open Informatica</th><th>Ricavi Man Evotech IT</th><th>Ricavi totali</th><th>Margine Open Informatica</th><th>Margine Man Evotech IT</th><th>Margine totale</th></tr></thead>
+      <tr v-for="r in bilancioInsieme" :key="r.anno">
+        <td><strong>{{ r.anno }}</strong></td>
+        <td>{{ euro(r['Open Informatica']?.ricaviNetti) }}</td><td>{{ euro(r['Man Evotech']?.ricaviNetti) }}</td><td><strong>{{ euro(r.ricavi) }}</strong></td>
+        <td>{{ euro(r['Open Informatica']?.margine) }}</td><td>{{ euro(r['Man Evotech']?.margine) }}</td>
+        <td :style="{ color: r.margine >= 0 ? 'var(--verde)' : 'var(--rosso)', fontWeight: 600 }">{{ euro(r.margine) }}</td>
+      </tr>
+    </table></div>
+    <p class="muto">Le due aziende restano separate: qui sono solo affiancate. Il margine si calcola in modo diverso per ciascuna (vedi le tabelle sotto).</p>
+  </div>
+
+  <div v-if="bilancioOpen.length" class="riquadro">
+    <h2>Bilancio Open Informatica (indicativo)</h2>
+    <table>
+      <thead><tr><th>Anno</th><th>Ricavi</th><th>Acquisti da fornitori</th><th>Margine sugli acquisti</th><th>Margine %</th><th>Non pagato (IVA incl.)</th></tr></thead>
+      <tr v-for="b in bilancioOpen" :key="b.id">
+        <td><strong>{{ b.anno }}</strong></td><td>{{ euro(b.ricaviNetti) }}</td><td>{{ euro(b.acquistiNetti) }}</td>
+        <td :style="{ color: b.margine >= 0 ? 'var(--verde)' : 'var(--rosso)', fontWeight: 600 }">{{ euro(b.margine) }}</td>
+        <td>{{ b.perc === null ? '' : b.perc + '%' }}</td><td>{{ euro(b.non_pagato) }}</td>
+      </tr>
+    </table>
+    <p class="muto">Dati da Danea Easyfatt: ricavi = fatture meno note di credito (imponibile); acquisti = fatture dei fornitori meno le loro note di credito. Non comprende tasse, contributi e il tuo tempo.</p>
+  </div>
+
+  <div v-if="bilancioMan.length" class="riquadro">
+    <h2>Bilancio Man Evotech, divisione IT (indicativo)</h2>
     <table>
       <thead><tr><th>Anno</th><th>Ricavi</th><th>Acquisti da fornitori</th><th>Costo ore interne</th><th>Ore</th><th>Ricavo per ora</th><th>Margine</th><th>Margine %</th><th>Non pagato (IVA incl.)</th></tr></thead>
-      <tr v-for="b in bilancio" :key="b.id">
+      <tr v-for="b in bilancioMan" :key="b.id">
         <td><strong>{{ b.anno }}</strong></td>
         <td>{{ euro(b.ricaviNetti) }}<br v-if="escludi && b.straordinario" /><span v-if="escludi && b.straordinario" class="muto">esclusi {{ euro(b.straordinario) }} straordinari</span></td>
         <td>{{ euro(b.acquistiNetti) }}<br v-if="b.personale_in_acquisti" /><span v-if="b.personale_in_acquisti" class="muto">senza {{ euro(b.personale_in_acquisti) }} personale</span></td>
@@ -174,10 +224,10 @@ const pct = (x) => (x === null ? '' : (x > 0 ? '+' : '') + x + '%')
         <div class="barra-dato" :style="{ width: t.pct * 2 + '%' }"></div><span>{{ euro(t.v) }}</span>
       </div>
     </div>
-    <div v-if="righe('acquisti').length" class="riquadro">
+    <div v-if="acquistiVisibili.length" class="riquadro">
       <div class="intestazione" style="margin-bottom:8px"><h2 style="margin:0">Principali fornitori</h2>
-        <div class="destra"><select v-model="annoFornitori"><option v-for="a in [...new Set(righe('acquisti').map((x) => String(x.anno)))].sort().reverse()" :key="a">{{ a }}</option></select></div></div>
-      <table><tr v-for="f in fornitori" :key="f.id"><td>{{ f.fornitore }}</td><td style="white-space:nowrap">{{ euro(f.importo) }}</td><td class="muto">{{ f.n_fatture }} fatt.</td></tr></table>
+        <div class="destra"><select v-model="annoFornitori"><option v-for="a in [...new Set(acquistiVisibili.map((x) => String(x.anno)))].sort().reverse()" :key="a">{{ a }}</option></select></div></div>
+      <table><tr v-for="f in fornitori" :key="f.id"><td>{{ f.fornitore }}<span v-if="affiancate" class="muto"> · {{ fonteDi(f.fonte) }}</span></td><td style="white-space:nowrap">{{ euro(f.importo) }}</td><td class="muto">{{ f.n_fatture }} fatt.</td></tr></table>
     </div>
   </div>
 </template>

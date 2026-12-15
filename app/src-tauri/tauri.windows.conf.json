@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "resources": {
+      "firebird/fbembed.dll": "fbembed.dll",
+      "firebird/firebird.msg": "firebird.msg",
+      "firebird/firebird.conf": "firebird.conf",
+      "firebird/ib_util.dll": "ib_util.dll",
+      "firebird/icudt30.dll": "icudt30.dll",
+      "firebird/icuin30.dll": "icuin30.dll",
+      "firebird/icuuc30.dll": "icuuc30.dll",
+      "firebird/msvcr80.dll": "msvcr80.dll",
+      "firebird/msvcp80.dll": "msvcp80.dll",
+      "firebird/Microsoft.VC80.CRT.manifest": "Microsoft.VC80.CRT.manifest",
+      "firebird/intl/fbintl.dll": "intl/fbintl.dll",
+      "firebird/intl/fbintl.conf": "intl/fbintl.conf",
+      "firebird/IDPLicense.txt": "firebird-licenze/IDPLicense.txt",
+      "firebird/IPLicense.txt": "firebird-licenze/IPLicense.txt"
+    }
+  }
+}

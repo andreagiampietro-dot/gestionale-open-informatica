@@ -1,9 +1,9 @@
 // Rilevamento delle fatture ricorrenti: stesse voci fatturate allo stesso cliente a intervalli regolari.
 import { computed } from 'vue'
-import { righe, cliente, passaFiltroProvenienza } from './dati.js'
+import { righe, cliente, passaFiltroFonte, fonteDi } from './dati.js'
 import { oggi } from './costanti.js'
 
-const MESI = /\b(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|trimestre|semestre|bimestre|anno|mese|i|ii|iii|iv|1°|2°|3°|4°)\b/g
+const MESI = /\b(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic|trimestre|semestre|bimestre|anno|mese|i|ii|iii|iv|1°|2°|3°|4°|prima|primo|seconda|secondo|terza|terzo|quarta|quarto|quinta|quinto|sesta|sesto|settima|settimo|ottava|ottavo|nona|nono|decima|decimo|undicesima|undicesimo|dodicesima|dodicesimo|rata|rate)\b/g
 export function normalizza(titolo) {
   return String(titolo || '').toLowerCase()
     .replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/g, ' ')
@@ -17,6 +17,8 @@ export function normalizza(titolo) {
 // regole condivise con l'analisi del database Man Evotech
 const DAL = '2023-01-01'
 const ESCLUDI = /\b(saldo|acconto|rata|anticipo)\b/i
+// "rata" va bene quando è la rata di un servizio continuativo (es. "Dodicesima rata mantenimento sito")
+const RATA_DI_SERVIZIO = /\brata\b.*\b(mantenimento|manutenzione|canone|assistenza|abbonamento|noleggio|hosting|annual[ei])\b|\b(mantenimento|manutenzione|canone|assistenza|abbonamento|noleggio|hosting|annual[ei])\b.*\brata\b/i
 const BASTANO_DUE = /\b(canone|rinnovo|annual[ei])\b/i
 
 export const CADENZE = [
@@ -46,6 +48,13 @@ export function prossima(data, cadenza) {
   return aggiungiMesi(data, MESI_PER[cadenza] || 12)
 }
 
+/** Chiave che raggruppa una voce ricorrente: cliente + azienda che fattura + voce normalizzata. */
+export function chiaveRicorrenza(f, l) {
+  const voce = normalizza(l.titolo) || normalizza(l.descrizione).slice(0, 60)
+  if (!voce) return null
+  return f.cliente_id + '|' + (fonteDi(f.fonte) || '') + '|' + voce
+}
+
 /** Elenco delle ricorrenze rilevate dalle fatture (tutte le provenienze). */
 export const ricorrenze = computed(() => {
   const fatture = new Map(righe('fatture').map((f) => [f.id, f]))
@@ -53,12 +62,12 @@ export const ricorrenze = computed(() => {
   for (const l of righe('fatture_linee')) {
     const f = fatture.get(l.fattura_id)
     if (!f || !f.data || f.data < DAL) continue
-    if (ESCLUDI.test(l.titolo || '')) continue
-    const chiaveVoce = normalizza(l.titolo) || normalizza(l.descrizione).slice(0, 60)
-    if (!chiaveVoce) continue
-    const k = f.cliente_id + '|' + chiaveVoce
+    if (ESCLUDI.test(l.titolo || '') && !RATA_DI_SERVIZIO.test(l.titolo || '')) continue
+    const k = chiaveRicorrenza(f, l)
+    if (!k) continue
+    const fonte = fonteDi(f.fonte) || cliente(f.cliente_id)?.provenienza
     let g = gruppi.get(k)
-    if (!g) gruppi.set(k, (g = { cliente_id: f.cliente_id, voce: l.titolo, categoria: l.categoria, perData: new Map() }))
+    if (!g) gruppi.set(k, (g = { cliente_id: f.cliente_id, fonte, voce: l.titolo, categoria: l.categoria, perData: new Map() }))
     g.perData.set(f.data, (g.perData.get(f.data) || 0) + (Number(l.imponibile) || 0))
     g.voce = l.titolo || g.voce
     g.categoria = l.categoria || g.categoria
@@ -89,7 +98,7 @@ export const ricorrenze = computed(() => {
     const attesa = prossima(ultima, cad.nome)
     const ritardo = giorniTra(attesa, oggiS)
     const stato = ritardo <= 15 ? 'Attiva' : ritardo <= 200 ? 'In ritardo' : 'Interrotta'
-    out.push({ chiave, cliente_id: g.cliente_id, voce: g.voce, categoria: g.categoria, cadenza: cad.nome, giorni: cad.giorni,
+    out.push({ chiave, cliente_id: g.cliente_id, fonte: g.fonte, voce: g.voce, categoria: g.categoria, cadenza: cad.nome, giorni: cad.giorni,
       volte: date.length, prima: date[0], ultima, importo, medio, annuo: medio * (365 / cad.giorni), prossima: attesa, stato,
       storico: date.map((d) => ({ data: d, importo: g.perData.get(d) })) })
   }
@@ -97,8 +106,7 @@ export const ricorrenze = computed(() => {
 })
 
 export const ricorrenzeVisibili = computed(() => ricorrenze.value.filter((r) => {
-  const c = cliente(r.cliente_id)
-  return c && passaFiltroProvenienza(c.provenienza)
+  return cliente(r.cliente_id) && passaFiltroFonte(r.fonte, r.cliente_id)
 }))
 
 /** Previsione mese per mese delle prossime fatture ricorrenti (solo ricorrenze attive o in ritardo). */
