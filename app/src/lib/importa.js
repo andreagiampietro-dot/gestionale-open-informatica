@@ -1,6 +1,6 @@
 // Importazione dal gestionale Excel (Gestionale_Open_Informatica.xlsx, versione 1).
 import * as XLSX from 'xlsx'
-import { righe, salvaMolte } from './dati.js'
+import { righe, salvaMolte, sincronizza } from './dati.js'
 
 function testo(v) {
   if (v === null || v === undefined) return null
@@ -32,6 +32,7 @@ const esempio = (r) => String(r.Note || '').startsWith('RIGA DI ESEMPIO')
 
 /** Legge il file e restituisce un'anteprima con le righe da importare. */
 export async function analizza(file) {
+  await sincronizza().catch(() => {}) // dati aggiornati dal server, per non creare doppioni
   const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true })
   if (!wb.Sheets.Clienti) throw new Error('Nel file manca il foglio "Clienti".')
 
