@@ -211,10 +211,16 @@ export async function salva(tabella, dati) {
 
 export async function elimina(tabella, id) {
   await salva(tabella, { id, deleted: 1 })
+  if (tabella === 'fatture') {
+    for (const r of righe('fatture_linee')) if (r.fattura_id === id) await salva('fatture_linee', { id: r.id, deleted: 1 })
+  }
+  if (tabella === 'preventivi') {
+    for (const r of righe('preventivi_linee')) if (r.preventivo_id === id) await salva('preventivi_linee', { id: r.id, deleted: 1 })
+  }
   // eliminare un cliente elimina anche ciò che gli è collegato
   if (tabella === 'clienti') {
-    for (const t of ['proposte', 'trattative', 'scadenze', 'attivita', 'fatturato', 'credenziali']) {
-      for (const r of righe(t)) if (r.cliente_id === id) await salva(t, { id: r.id, deleted: 1 })
+    for (const t of ['proposte', 'trattative', 'scadenze', 'attivita', 'fatturato', 'credenziali', 'commesse', 'preventivi', 'fatture']) {
+      for (const r of righe(t)) if (r.cliente_id === id) await elimina(t, r.id)
     }
   }
 }
@@ -223,7 +229,7 @@ export async function elimina(tabella, id) {
 export async function salvaMolte(tabella, elenco) {
   const ora = Date.now()
   const salvate = elenco.map((dati, i) => {
-    const riga = { ...dati, id: dati.id || uuid(), deleted: 0, updated_at: ora + i }
+    const riga = { ...dati, id: dati.id || uuid(), deleted: dati.deleted ? 1 : 0, updated_at: Math.max(ora + i, (dati.updated_at || 0) + 1) }
     for (const c of COLONNE[tabella]) if (riga[c] === undefined) riga[c] = null
     stato.tabelle[tabella][riga.id] = riga
     return riga

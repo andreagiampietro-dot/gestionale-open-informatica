@@ -13,6 +13,12 @@ export const FASI_APERTE = FASI.filter((f) => f !== 'Vinto' && f !== 'Perso')
 export const TIPI_SCADENZA = ['Licenza', 'Antivirus', 'Dominio', 'Certificato SSL', 'Garanzia hardware',
   'Fine supporto sistema', 'Contratto assistenza', 'Backup', 'Altro']
 export const STATI_SCADENZA = ['Da gestire', 'Proposto rinnovo', 'Rinnovato', 'Chiuso']
+export const TIPI_COMMESSA = ['Canone', 'Progetto']
+export const STATI_COMMESSA = ['Attiva', 'Chiusa']
+export const STATI_PREVENTIVO = ['Bozza', 'In lavorazione', 'Trasmesso', 'In sospeso', 'Accettato', 'Da fatturare', 'Fatturato',
+  'Non accettato', 'Annullato']
+export const PREVENTIVI_APERTI = ['Bozza', 'In lavorazione', 'Trasmesso', 'In sospeso']
+export const FONTI = ['Open Informatica', 'Man Evotech']
 export const TIPI_ATTIVITA = ['Telefonata', 'Email', 'Visita', 'Intervento', 'Nota']
 
 export function oggi() {

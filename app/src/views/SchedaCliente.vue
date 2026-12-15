@@ -7,6 +7,8 @@ import { PROVENIENZE, ETICHETTA_PROVENIENZA, TIPI_CLIENTE, PRIORITA, STATI_CLIEN
 import Provenienza from '../components/Provenienza.vue'
 import ModuloTrattativa from '../components/ModuloTrattativa.vue'
 import ModuloScadenza from '../components/ModuloScadenza.vue'
+import ModuloCommessa from '../components/ModuloCommessa.vue'
+import ModuloPreventivo from '../components/ModuloPreventivo.vue'
 import { contaPerCliente } from '../lib/cassaforte.js'
 
 const props = defineProps({ id: String })
@@ -64,6 +66,11 @@ const descrizione = (s) => catalogo.value.find((x) => x.servizio === s)
 const trattative = computed(() => perCliente('trattative', props.id).sort((a, b) => String(b.data_apertura).localeCompare(String(a.data_apertura))))
 const scadenze = computed(() => perCliente('scadenze', props.id).sort((a, b) => String(a.data_scadenza).localeCompare(String(b.data_scadenza))))
 const attivita = computed(() => perCliente('attivita', props.id).sort((a, b) => String(b.data).localeCompare(String(a.data)) || b.updated_at - a.updated_at))
+const commesse = computed(() => perCliente('commesse', props.id).sort((a, b) => (a.stato === 'Attiva' ? 0 : 1) - (b.stato === 'Attiva' ? 0 : 1) || String(b.data).localeCompare(String(a.data))))
+const preventivi = computed(() => perCliente('preventivi', props.id).sort((a, b) => String(b.data).localeCompare(String(a.data))))
+const canoneAnnuo = computed(() => commesse.value.filter((c) => c.tipo === 'Canone' && c.stato === 'Attiva').reduce((s, c) => s + (Number(c.importo_annuo) || 0), 0))
+const modCommessa = ref(null)
+const modPreventivo = ref(null)
 const modTrattativa = ref(null)
 const modScadenza = ref(null)
 const nuovaAttivita = ref({ tipo: 'Telefonata', data: oggi(), testo: '' })
@@ -97,7 +104,7 @@ const classeStato = { Accettata: 'verde', Rifiutata: 'rosso', Proposta: 'arancio
     <div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px">
       <div class="kpi"><div class="etichetta">Trattative aperte</div><div class="valore">{{ aperte.length }}</div></div>
       <div class="kpi"><div class="etichetta">Valore aperto</div><div class="valore">{{ euro(aperte.reduce((s, t) => s + (Number(t.valore_una_tantum) || 0), 0)) }}</div></div>
-      <div class="kpi"><div class="etichetta">Canone attivo/mese</div><div class="valore">{{ euro(canoneAttivo) }}</div></div>
+      <div class="kpi"><div class="etichetta">Canoni attivi/anno</div><div class="valore">{{ euro(canoneAnnuo + canoneAttivo * 12) }}</div></div>
       <div v-for="f in fatturato.slice(0, 3)" :key="f.id" class="kpi"><div class="etichetta">Fatturato {{ f.fonte }} {{ f.anno }}</div><div class="valore">{{ euro(f.importo) }}</div></div>
       <div v-if="c.ultima_fattura" class="kpi"><div class="etichetta">Ultima fattura</div><div class="valore" style="font-size:20px">{{ dataIt(c.ultima_fattura) }}</div></div>
       <div class="kpi"><div class="etichetta">Scadenze entro 90 gg</div><div class="valore">{{ scadenze.filter((s) => { const g = giorniDa(s.data_scadenza); return g !== null && g >= 0 && g <= 90 }).length }}</div></div>
@@ -189,6 +196,33 @@ const classeStato = { Accettata: 'verde', Rifiutata: 'rosso', Proposta: 'arancio
       </div>
     </div>
 
+    <div class="griglia">
+      <div class="riquadro">
+        <div class="intestazione" style="margin-bottom:8px"><h2 style="margin:0">Commesse e canoni</h2><div class="destra"><button class="piccolo" @click="modCommessa = { cliente_id: id }">Nuova</button></div></div>
+        <p v-if="!commesse.length" class="muto">Nessuna commessa.</p>
+        <table v-else>
+          <tr v-for="m in commesse" :key="m.id" class="cliccabile" @click="modCommessa = m">
+            <td>{{ m.titolo }}<br /><span class="muto">{{ m.numero }} · {{ dataIt(m.data) }} · {{ m.fonte }}</span></td>
+            <td>{{ m.tipo }}</td>
+            <td><span class="badge" :class="{ verde: m.stato === 'Attiva' }">{{ m.stato }}</span></td>
+            <td style="white-space:nowrap">{{ m.importo_annuo ? euro(m.importo_annuo) + '/anno' : '' }}<br /><span v-if="m.data_rinnovo" class="muto">rinnovo {{ dataIt(m.data_rinnovo) }}</span></td>
+          </tr>
+        </table>
+      </div>
+      <div class="riquadro">
+        <div class="intestazione" style="margin-bottom:8px"><h2 style="margin:0">Preventivi</h2><div class="destra"><button class="piccolo" @click="modPreventivo = { cliente_id: id }">Nuovo</button></div></div>
+        <p v-if="!preventivi.length" class="muto">Nessun preventivo.</p>
+        <table v-else>
+          <tr v-for="p in preventivi" :key="p.id" class="cliccabile" @click="modPreventivo = p">
+            <td>{{ dataIt(p.data) }}</td>
+            <td>{{ p.descrizione }}<br /><span class="muto">n. {{ p.numero }} · {{ p.fonte }}</span></td>
+            <td><span class="badge">{{ p.stato }}</span></td>
+            <td style="white-space:nowrap">{{ euro(p.totale) }}</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
     <div class="riquadro">
       <h2>Diario attività</h2>
       <form class="filtri" @submit.prevent="aggiungiAttivita">
@@ -208,6 +242,8 @@ const classeStato = { Accettata: 'verde', Rifiutata: 'rosso', Proposta: 'arancio
     </div>
 
     <ModuloTrattativa v-if="modTrattativa" :riga="modTrattativa" cliente-fisso @chiudi="modTrattativa = null" />
+    <ModuloCommessa v-if="modCommessa" :riga="modCommessa" cliente-fisso @chiudi="modCommessa = null" />
+    <ModuloPreventivo v-if="modPreventivo" :riga="modPreventivo" cliente-fisso @chiudi="modPreventivo = null" />
     <ModuloScadenza v-if="modScadenza" :riga="modScadenza" cliente-fisso @chiudi="modScadenza = null" />
   </template>
 </template>

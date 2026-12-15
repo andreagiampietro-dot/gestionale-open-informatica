@@ -5,6 +5,7 @@ import { stato, esci, sincronizza, passwordCambiata, impostazione, salvaImpostaz
 import { chiama, indirizzoServer } from '../lib/api.js'
 import { desktop } from '../lib/piattaforma.js'
 import { analizza, importa } from '../lib/importa.js'
+import { analizzaMan, importaMan } from '../lib/importa-man.js'
 
 // --- collegamento rapido
 const linkMan = ref(impostazione('link_man') || '')
@@ -43,6 +44,26 @@ async function confermaImport() {
   } catch (err) {
     msgImport.value += ' non riuscito (' + err.message + '): riproverò in automatico.'
   }
+}
+
+// --- importazione Man Evotech
+const anteprimaMan = ref(null)
+const msgMan = ref('')
+async function sceltoMan(e) {
+  msgMan.value = ''
+  anteprimaMan.value = null
+  const f = e.target.files[0]
+  e.target.value = ''
+  if (!f) return
+  try { anteprimaMan.value = await analizzaMan(f) } catch (err) { msgMan.value = 'Errore: ' + err.message }
+}
+async function confermaMan() {
+  const a = anteprimaMan.value
+  anteprimaMan.value = null
+  msgMan.value = 'Importazione in corso…'
+  await importaMan(a)
+  msgMan.value = 'Importazione completata. Invio al server…'
+  try { await sincronizza(); msgMan.value += ' fatto.' } catch (err) { msgMan.value += ' non riuscito (' + err.message + '): riproverò in automatico.' }
 }
 
 // --- verifica in due passaggi
@@ -116,6 +137,19 @@ async function cambiaPw() {
         <button @click="anteprima = null">Annulla</button>
       </div>
       <p v-if="msgImport">{{ msgImport }}</p>
+    </div>
+
+    <div class="riquadro">
+      <h2>Importa dati IT dal gestionale Man Evotech</h2>
+      <p class="muto">Carica l'export IT (commesse, preventivi, fatture). Si può ripetere per aggiornare i dati: importo annuo, rinnovo e note scritti qui non vengono toccati.</p>
+      <input type="file" accept=".xlsx" @change="sceltoMan" />
+      <div v-if="anteprimaMan" style="margin-top:12px">
+        <p>{{ anteprimaMan.commesse.length }} commesse ({{ anteprimaMan.canoni }} canoni), {{ anteprimaMan.preventivi.length }} preventivi con {{ anteprimaMan.lineePrev.length }} righe,
+          {{ anteprimaMan.fatture.length }} fatture con {{ anteprimaMan.lineeFatt.length }} righe, bilancio di {{ anteprimaMan.bilancio.length }} anni, {{ anteprimaMan.acquisti.length }} righe di acquisti.
+          Clienti nuovi: {{ anteprimaMan.nuoviClienti.length }}<span v-if="anteprimaMan.senzaCliente">, righe senza cliente: {{ anteprimaMan.senzaCliente }}</span>.</p>
+        <button class="primario" @click="confermaMan">Importa</button> <button @click="anteprimaMan = null">Annulla</button>
+      </div>
+      <p v-if="msgMan">{{ msgMan }}</p>
     </div>
 
     <div class="riquadro">

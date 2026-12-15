@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { stato, righe, clientiVisibili, cliente, passaFiltroProvenienza } from '../lib/dati.js'
-import { FASI_APERTE, giorniDa, dataIt, euro, oggi } from '../lib/costanti.js'
+import { FASI_APERTE, PREVENTIVI_APERTI, giorniDa, dataIt, euro, oggi } from '../lib/costanti.js'
 import Provenienza from '../components/Provenienza.vue'
 
 const visibile = (r) => {
@@ -15,6 +15,10 @@ const scadenze = computed(() => righe('scadenze').filter(visibile)
   .filter((s) => !['Rinnovato', 'Chiuso'].includes(s.stato) && s.data_scadenza && giorniDa(s.data_scadenza) <= 90)
   .sort((a, b) => a.data_scadenza.localeCompare(b.data_scadenza)))
 
+const canoni = computed(() => righe('commesse').filter(visibile).filter((c) => c.tipo === 'Canone' && c.stato === 'Attiva'))
+const preventiviAperti = computed(() => righe('preventivi').filter(visibile).filter((p) => PREVENTIVI_APERTI.includes(p.stato)))
+const rinnovi = computed(() => canoni.value.filter((c) => c.data_rinnovo && giorniDa(c.data_rinnovo) <= 60)
+  .sort((a, b) => a.data_rinnovo.localeCompare(b.data_rinnovo)))
 const somma = (l, k) => l.reduce((t, r) => t + (Number(r[k]) || 0), 0)
 
 const perGruppo = (campo) => computed(() => {
@@ -58,6 +62,8 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g 
   <h1>Cruscotto <span class="muto" style="font-size:13px;font-weight:400">{{ stato.provenienza === 'Tutti' ? 'tutti i clienti' : stato.provenienza }} · {{ dataIt(oggi()) }}</span></h1>
   <div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px">
     <div class="kpi"><div class="etichetta">Clienti</div><div class="valore">{{ clientiVisibili.length }}</div></div>
+    <router-link to="/commesse" class="kpi" style="color:inherit;text-decoration:none"><div class="etichetta">Entrate ricorrenti annue</div><div class="valore">{{ euro(somma(canoni, 'importo_annuo')) }}</div><div class="muto">{{ canoni.length }} canoni attivi</div></router-link>
+    <router-link to="/preventivi" class="kpi" style="color:inherit;text-decoration:none"><div class="etichetta">Preventivi aperti</div><div class="valore">{{ euro(somma(preventiviAperti, 'totale')) }}</div><div class="muto">{{ preventiviAperti.length }} preventivi</div></router-link>
     <div class="kpi"><div class="etichetta">Trattative aperte</div><div class="valore">{{ aperte.length }}</div></div>
     <div class="kpi"><div class="etichetta">Valore aperto una tantum</div><div class="valore">{{ euro(somma(aperte, 'valore_una_tantum')) }}</div></div>
     <div class="kpi"><div class="etichetta">Canoni mensili acquisiti</div><div class="valore">{{ euro(somma(vinte, 'canone_mensile')) }}</div></div>
@@ -80,6 +86,16 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g 
       <table>
         <tr><th>Fase</th><th>N.</th><th>Una tantum</th><th>Canone/mese</th></tr>
         <tr v-for="r in perFase" :key="r.f"><td>{{ r.f }}</td><td>{{ r.n }}</td><td>{{ euro(r.valore) }}</td><td>{{ euro(r.canone) }}</td></tr>
+      </table>
+    </div>
+    <div class="riquadro">
+      <h2>Rinnovi canoni (entro 60 giorni)</h2>
+      <p v-if="!rinnovi.length" class="muto">Nessun rinnovo in arrivo.</p>
+      <table v-else>
+        <tr v-for="c in rinnovi.slice(0, 15)" :key="c.id">
+          <td><span class="badge" :class="classeGiorni(c.data_rinnovo)">{{ dataIt(c.data_rinnovo) }}</span></td>
+          <td><router-link :to="'/clienti/' + c.cliente_id">{{ cliente(c.cliente_id)?.ragione_sociale }}</router-link><br /><span class="muto">{{ c.titolo }} · {{ euro(c.importo_annuo) }}/anno</span></td>
+        </tr>
       </table>
     </div>
     <div class="riquadro">

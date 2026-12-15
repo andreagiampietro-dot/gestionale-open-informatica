@@ -2,6 +2,8 @@
 
 Gestionale per i clienti di Open Informatica e Man Evotech / Man Informatica: anagrafica, scheda cliente con
 **cosa proporgli**, trattative, scadenze, fatturato, diario attività, cruscotto e cassaforte cifrata delle credenziali.
+Per la parte IT di Man Evotech: commesse e canoni, preventivi, fatture con **rilevamento automatico delle ricorrenze**
+(scadenziario e previsione mese per mese) e **analisi ricavi e bilancio** per anno, categoria, cliente e fornitore.
 Il filtro **Provenienza** in alto tiene separate le strategie Open Informatica e Man Evotech.
 
 Due versioni con lo stesso codice dell'interfaccia:
@@ -31,6 +33,13 @@ docs/              guida di installazione
   il server riceve solo testo cifrato.
 - App Windows: dati locali cifrati con chiave derivata dalla password, blocco automatico dopo 15 minuti.
 - Le password personali degli utenti del gestionale Man Evotech non vengono importate.
+
+## Importazioni
+
+- **Impostazioni → Importa dal gestionale Excel**: `Gestionale_Open_Informatica.xlsx` (clienti, proposte, catalogo, fatturato).
+- **Impostazioni → Importa dati IT dal gestionale Man Evotech**: export con i fogli Clienti, Commesse, Preventivi,
+  PreventiviLinee, Fatture, FattureLinee, BilancioAnnuale, AcquistiFornitore. Ripetibile: aggiorna senza duplicare
+  e non tocca i campi compilati a mano (importo annuo, rinnovo, note).
 
 ## Sincronizzazione
 

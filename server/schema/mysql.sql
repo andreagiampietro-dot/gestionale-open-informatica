@@ -178,3 +178,128 @@ CREATE TABLE IF NOT EXISTS impostazioni (
   rev          BIGINT UNSIGNED NOT NULL,
   INDEX (rev)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Commesse (progetti) e canoni ricorrenti
+CREATE TABLE IF NOT EXISTS commesse (
+  id              CHAR(36) PRIMARY KEY,
+  cliente_id      CHAR(36) NOT NULL,
+  fonte           VARCHAR(40) NULL,   -- Open Informatica | Man Evotech
+  id_esterno      VARCHAR(40) NULL,   -- es. CommessaID del gestionale Man Evotech
+  numero          VARCHAR(40) NULL,
+  data            DATE NULL,
+  titolo          VARCHAR(255) NULL,
+  descrizione     TEXT NULL,
+  tipo            VARCHAR(30) NULL,   -- Canone | Progetto
+  stato           VARCHAR(30) NULL,   -- Attiva | Chiusa
+  importo_annuo   DECIMAL(12,2) NULL, -- per i canoni: quanto entra in un anno
+  data_rinnovo    DATE NULL,          -- prossimo rinnovo / aggiornamento canone
+  data_consegna   DATE NULL,
+  data_chiusura   DATE NULL,
+  ultima_fattura  DATE NULL,
+  note            TEXT NULL,
+  updated_at      BIGINT NOT NULL,
+  deleted         TINYINT(1) NOT NULL DEFAULT 0,
+  rev             BIGINT UNSIGNED NOT NULL,
+  INDEX (rev), INDEX (cliente_id), INDEX (id_esterno)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS preventivi (
+  id              CHAR(36) PRIMARY KEY,
+  cliente_id      CHAR(36) NOT NULL,
+  fonte           VARCHAR(40) NULL,
+  id_esterno      VARCHAR(40) NULL,
+  numero          VARCHAR(40) NULL,
+  data            DATE NULL,
+  data_scadenza   DATE NULL,
+  descrizione     TEXT NULL,
+  stato           VARCHAR(40) NULL,
+  accettato_il    DATE NULL,
+  fatturato       TINYINT(1) NULL,
+  totale          DECIMAL(12,2) NULL,
+  note            TEXT NULL,
+  updated_at      BIGINT NOT NULL,
+  deleted         TINYINT(1) NOT NULL DEFAULT 0,
+  rev             BIGINT UNSIGNED NOT NULL,
+  INDEX (rev), INDEX (cliente_id), INDEX (id_esterno)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS preventivi_linee (
+  id              CHAR(36) PRIMARY KEY,
+  preventivo_id   CHAR(36) NOT NULL,
+  ordine          INT NULL,
+  titolo          VARCHAR(255) NULL,
+  descrizione     TEXT NULL,
+  quantita        DECIMAL(12,2) NULL,
+  totale          DECIMAL(12,2) NULL,
+  updated_at      BIGINT NOT NULL,
+  deleted         TINYINT(1) NOT NULL DEFAULT 0,
+  rev             BIGINT UNSIGNED NOT NULL,
+  INDEX (rev), INDEX (preventivo_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Fatture (per analisi ricavi e ricorrenze)
+CREATE TABLE IF NOT EXISTS fatture (
+  id              CHAR(36) PRIMARY KEY,
+  cliente_id      CHAR(36) NOT NULL,
+  fonte           VARCHAR(40) NULL,
+  id_esterno      VARCHAR(40) NULL,
+  numero          VARCHAR(40) NULL,
+  data            DATE NULL,
+  imponibile      DECIMAL(12,2) NULL,
+  totale          DECIMAL(12,2) NULL,
+  pagata          TINYINT(1) NULL,
+  da_pagare       DECIMAL(12,2) NULL,
+  commessa_id     CHAR(36) NULL,
+  preventivo_id   CHAR(36) NULL,
+  updated_at      BIGINT NOT NULL,
+  deleted         TINYINT(1) NOT NULL DEFAULT 0,
+  rev             BIGINT UNSIGNED NOT NULL,
+  INDEX (rev), INDEX (cliente_id), INDEX (id_esterno)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS fatture_linee (
+  id              CHAR(36) PRIMARY KEY,
+  fattura_id      CHAR(36) NOT NULL,
+  id_esterno      VARCHAR(40) NULL,
+  titolo          VARCHAR(255) NULL,
+  descrizione     TEXT NULL,
+  quantita        DECIMAL(12,2) NULL,
+  imponibile      DECIMAL(12,2) NULL,
+  categoria       VARCHAR(100) NULL,
+  updated_at      BIGINT NOT NULL,
+  deleted         TINYINT(1) NOT NULL DEFAULT 0,
+  rev             BIGINT UNSIGNED NOT NULL,
+  INDEX (rev), INDEX (fattura_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Bilancio annuale per divisione/fonte (ricavi, acquisti, costo interno) e acquisti per fornitore
+CREATE TABLE IF NOT EXISTS bilancio (
+  id                     CHAR(36) PRIMARY KEY,
+  anno                   INT NOT NULL,
+  fonte                  VARCHAR(40) NOT NULL,
+  ricavi                 DECIMAL(12,2) NULL,
+  straordinario          DECIMAL(12,2) NULL,
+  acquisti               DECIMAL(12,2) NULL,
+  personale_in_acquisti  DECIMAL(12,2) NULL,
+  costo_ore              DECIMAL(12,2) NULL,
+  ore                    DECIMAL(12,2) NULL,
+  non_pagato             DECIMAL(12,2) NULL,
+  note                   TEXT NULL,
+  updated_at             BIGINT NOT NULL,
+  deleted                TINYINT(1) NOT NULL DEFAULT 0,
+  rev                    BIGINT UNSIGNED NOT NULL,
+  INDEX (rev)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS acquisti (
+  id           CHAR(36) PRIMARY KEY,
+  anno         INT NOT NULL,
+  fonte        VARCHAR(40) NOT NULL,
+  fornitore    VARCHAR(255) NOT NULL,
+  importo      DECIMAL(12,2) NULL,
+  n_fatture    INT NULL,
+  updated_at   BIGINT NOT NULL,
+  deleted      TINYINT(1) NOT NULL DEFAULT 0,
+  rev          BIGINT UNSIGNED NOT NULL,
+  INDEX (rev)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

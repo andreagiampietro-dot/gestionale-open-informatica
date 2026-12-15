@@ -28,6 +28,10 @@ const statoSync = computed(() => {
       <div class="marchio">Open Informatica<br /><span class="muto" style="color:#b9cde2">Gestionale clienti</span></div>
       <router-link to="/" exact-active-class="router-link-active">Cruscotto</router-link>
       <router-link to="/clienti">Clienti</router-link>
+      <router-link to="/analisi">Analisi ricavi</router-link>
+      <router-link to="/ricorrenti">Ricorrenti e scadenziario</router-link>
+      <router-link to="/commesse">Commesse e canoni</router-link>
+      <router-link to="/preventivi">Preventivi</router-link>
       <router-link to="/trattative">Trattative</router-link>
       <router-link to="/scadenze">Scadenze</router-link>
       <router-link to="/catalogo">Catalogo servizi</router-link>
