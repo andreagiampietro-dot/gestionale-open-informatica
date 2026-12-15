@@ -1,0 +1,126 @@
+# Installazione del gestionale sul VPS OVH
+
+Guida per un VPS con Debian 12 o Ubuntu 24.04. Va bene anche un NAS QNAP con Web Station + MariaDB (cambiano solo i percorsi).
+
+## 1. Pacchetti
+
+```bash
+sudo apt update
+sudo apt install -y nginx mariadb-server php8.2-fpm php8.2-mysql php8.2-mbstring php8.2-cli certbot python3-certbot-nginx unzip
+```
+(Su Ubuntu 24.04 la versione è `php8.3-*`.) Serve PHP 8.1 o successivo.
+
+## 2. Database
+
+```bash
+sudo mariadb
+```
+```sql
+CREATE DATABASE gestionale CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'gestionale'@'localhost' IDENTIFIED BY 'UNA-PASSWORD-LUNGA-E-CASUALE';
+GRANT ALL ON gestionale.* TO 'gestionale'@'localhost';
+FLUSH PRIVILEGES;
+```
+
+## 3. File
+
+Scarica il pacchetto **gestionale-web** dall'ultima esecuzione di *Actions → Pacchetto web* su GitHub, poi:
+
+```bash
+sudo mkdir -p /var/www/gestionale
+sudo unzip gestionale-web.zip -d /tmp/gest && sudo cp -r /tmp/gest/gestionale/* /var/www/gestionale/
+sudo mariadb gestionale < /var/www/gestionale/schema/mysql.sql
+sudo cp /var/www/gestionale/config.example.php /var/www/gestionale/config.php
+sudo nano /var/www/gestionale/config.php     # inserisci la password del database
+sudo chown -R root:www-data /var/www/gestionale && sudo chmod 640 /var/www/gestionale/config.php
+```
+
+Solo la cartella `public/` deve essere visibile dal web: `config.php`, `src/` e `schema/` restano fuori.
+
+## 4. Nginx
+
+`/etc/nginx/sites-available/gestionale`:
+
+```nginx
+server {
+    listen 80;
+    server_name gestionale.openinformatica.eu;
+    root /var/www/gestionale/public;
+    index index.html;
+
+    add_header X-Frame-Options DENY always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'" always;
+
+    client_max_body_size 20m;
+
+    location /api/ {
+        try_files $uri /api/index.php$is_args$args;
+        location ~ \.php$ {
+            include snippets/fastcgi-php.conf;
+            fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+            fastcgi_param HTTP_AUTHORIZATION $http_authorization;
+        }
+    }
+    location ~ \.php$ { return 404; }
+    location / { try_files $uri $uri/ /index.html; }
+}
+```
+
+```bash
+sudo ln -s /etc/nginx/sites-available/gestionale /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d gestionale.openinformatica.eu     # HTTPS obbligatorio
+```
+
+Con Apache: DocumentRoot su `public/` e `SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1` per far arrivare il token.
+
+## 5. Primo utente
+
+```bash
+cd /var/www/gestionale && sudo -u www-data php bin/crea-utente.php tua@email.it "Andrea Giampietro"
+```
+Il comando chiede la password da tastiera (almeno 12 caratteri): non la scrive da nessuna parte.
+Poi entra dal browser, vai in **Impostazioni → Verifica in due passaggi** e attivala con il telefono.
+
+## 6. Importare i dati
+
+**Impostazioni → Importa dal gestionale Excel** e scegli `Gestionale_Open_Informatica.xlsx`.
+I clienti già presenti vengono saltati, quindi l'importazione si può ripetere.
+
+## 7. Backup giornaliero cifrato
+
+`/etc/cron.daily/backup-gestionale`:
+
+```bash
+#!/bin/sh
+set -e
+D=/var/backups/gestionale; mkdir -p $D
+mysqldump --single-transaction gestionale | gzip | \
+  openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:/root/.backup-gestionale-pass > $D/gestionale-$(date +%F).sql.gz.enc
+find $D -name '*.enc' -mtime +30 -delete
+```
+```bash
+sudo sh -c 'openssl rand -base64 32 > /root/.backup-gestionale-pass && chmod 600 /root/.backup-gestionale-pass'
+sudo chmod +x /etc/cron.daily/backup-gestionale
+```
+Conserva una copia di `/root/.backup-gestionale-pass` fuori dal server e copia i backup su un altro sistema (es. il QNAP).
+Ripristino: `openssl enc -d -aes-256-cbc -pbkdf2 -pass file:... -in FILE | gunzip | mariadb gestionale`.
+
+## 8. App Windows
+
+Scarica l'installer da *Actions → App Windows* (artefatto **gestionale-windows**) o dalle Release, installalo e
+al primo avvio inserisci l'indirizzo `https://gestionale.openinformatica.eu` con le stesse credenziali del web.
+
+- A ogni apertura, e dopo 15 minuti di inattività, l'app chiede la password: funziona anche senza internet.
+- I dati sul PC sono cifrati con una chiave derivata dalla password. Se cambi la password dal web,
+  sul PC continua a valere quella vecchia finché non la cambi anche dall'app o rifai l'accesso.
+- Le modifiche fatte senza internet vengono inviate al server appena torna la connessione.
+
+## 9. Aggiornamenti
+
+Sostituisci i file tranne `config.php`. Se nella nuova versione `schema/mysql.sql` è cambiato,
+rilancia `sudo mariadb gestionale < schema/mysql.sql` (le tabelle esistenti non vengono toccate;
+le modifiche alle colonne sono descritte nelle note di rilascio).

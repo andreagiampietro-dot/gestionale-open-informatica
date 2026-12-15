@@ -1,0 +1,38 @@
+name: Pacchetto web
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+      - name: Controllo sintassi PHP
+        run: find server -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Build interfaccia
+        working-directory: app
+        run: |
+          npm ci
+          npm run build:web
+      - name: Pacchetto da caricare sul server
+        run: |
+          mkdir -p pacchetto
+          cp -r server pacchetto/gestionale
+          rm -f pacchetto/gestionale/config.php
+          cp docs/INSTALLAZIONE.md pacchetto/gestionale/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gestionale-web
+          path: pacchetto

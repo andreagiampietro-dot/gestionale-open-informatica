@@ -1,0 +1,53 @@
+<script setup>
+import { computed } from 'vue'
+import { stato, impostaProvenienza, sincronizza, blocca, impostazione } from './lib/dati.js'
+import { desktop, apriLink } from './lib/piattaforma.js'
+import Accesso from './views/Accesso.vue'
+import Sblocco from './views/Sblocco.vue'
+
+const opzioni = [
+  ['Tutti', 'Tutti'],
+  ['Open Informatica', 'Open Informatica'],
+  ['Man Evotech', 'Man Evotech / Man Informatica'],
+  ['Entrambi', 'Entrambi'],
+]
+const statoSync = computed(() => {
+  if (stato.erroreSync) return { classe: 'errore', testo: stato.online ? stato.erroreSync : 'Non in linea' }
+  if (stato.sincronizzando) return { classe: 'attesa', testo: 'Sincronizzazione…' }
+  if (stato.inUscita.size) return { classe: 'attesa', testo: `${stato.inUscita.size} modifiche da inviare` }
+  return { classe: '', testo: stato.ultimaSync ? 'Sincronizzato ' + stato.ultimaSync.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : 'Pronto' }
+})
+</script>
+
+<template>
+  <div v-if="!stato.pronto" class="accesso"><p class="muto">Caricamento…</p></div>
+  <Sblocco v-else-if="stato.bloccato" />
+  <Accesso v-else-if="!stato.utente" />
+  <div v-else class="app">
+    <nav class="menu">
+      <div class="marchio">Open Informatica<br /><span class="muto" style="color:#b9cde2">Gestionale clienti</span></div>
+      <router-link to="/" exact-active-class="router-link-active">Cruscotto</router-link>
+      <router-link to="/clienti">Clienti</router-link>
+      <router-link to="/trattative">Trattative</router-link>
+      <router-link to="/scadenze">Scadenze</router-link>
+      <router-link to="/catalogo">Catalogo servizi</router-link>
+      <router-link to="/cassaforte">Cassaforte</router-link>
+      <router-link to="/impostazioni">Impostazioni</router-link>
+      <a v-if="impostazione('link_man')" href="#" @click.prevent="apriLink(impostazione('link_man'))">Gestionale Man Evotech ↗</a>
+      <div class="piede">{{ stato.utente.nome }}<br />{{ desktop ? 'App Windows' : 'Versione web' }}<br /><a v-if="desktop" href="#" style="padding:4px 0;color:#dbe7f3" @click.prevent="blocca">Blocca</a></div>
+    </nav>
+    <main class="principale">
+      <div class="barra">
+        <span class="muto">Provenienza</span>
+        <div class="segmenti">
+          <button v-for="[v, t] in opzioni" :key="v" :class="{ attivo: stato.provenienza === v }" @click="impostaProvenienza(v)">{{ t }}</button>
+        </div>
+        <div class="sync" :title="stato.erroreSync || ''">
+          <span class="pallino" :class="statoSync.classe"></span>{{ statoSync.testo }}
+          <button class="piccolo" :disabled="stato.sincronizzando" @click="sincronizza().catch(() => {})">Sincronizza</button>
+        </div>
+      </div>
+      <div class="contenuto"><router-view :key="$route.fullPath" /></div>
+    </main>
+  </div>
+</template>

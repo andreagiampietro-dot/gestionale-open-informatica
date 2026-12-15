@@ -1,0 +1,61 @@
+# Gestionale clienti Open Informatica
+
+Gestionale per i clienti di Open Informatica e Man Evotech / Man Informatica: anagrafica, scheda cliente con
+**cosa proporgli**, trattative, scadenze, fatturato, diario attività, cruscotto e cassaforte cifrata delle credenziali.
+Il filtro **Provenienza** in alto tiene separate le strategie Open Informatica e Man Evotech.
+
+Due versioni con lo stesso codice dell'interfaccia:
+
+| | Web | App Windows |
+|---|---|---|
+| Interfaccia | Vue 3 (cartella `app/`) | la stessa, dentro Tauri 2 |
+| Dati | server PHP 8 + MariaDB/MySQL (cartella `server/`) | copia locale SQLite cifrata, sincronizzata con il server |
+| Senza internet | no | sì, le modifiche partono quando torna la rete |
+
+## Struttura
+
+```
+server/            API PHP (nessun framework), schema MariaDB, comando per creare utenti
+  public/          unica cartella da esporre sul web (interfaccia compilata + api/)
+  src/             Auth (login, sessioni, TOTP), Sync (sincronizzazione), Totp
+  schema/mysql.sql
+app/               interfaccia Vue + app Windows (src-tauri/)
+docs/              guida di installazione
+```
+
+## Sicurezza
+
+- Password con `password_hash`, sessioni con token casuale salvato solo come hash, blocco dopo 10 tentativi falliti in 15 minuti.
+- Verifica in due passaggi (TOTP, compatibile con Google/Microsoft Authenticator).
+- Cassaforte: le credenziali sono cifrate nel browser o nell'app (AES-GCM 256, chiave da PBKDF2 600.000 iterazioni);
+  il server riceve solo testo cifrato.
+- App Windows: dati locali cifrati con chiave derivata dalla password, blocco automatico dopo 15 minuti.
+- Le password personali degli utenti del gestionale Man Evotech non vengono importate.
+
+## Sincronizzazione
+
+Ogni riga ha un `id` UUID scelto dal client, `updated_at` (ms) e `deleted` (cancellazione logica).
+Il server assegna a ogni scrittura un numero di revisione crescente (`rev`):
+- `GET /api/?a=sync&dopo=N` restituisce le righe con `rev > N`;
+- `POST /api/?a=sync` riceve le righe modificate; in caso di conflitto vince la modifica più recente.
+
+Le tabelle sincronizzate sono elencate in `server/src/Sync.php` e `app/src/lib/schema.js` (vanno tenute allineate).
+
+## Sviluppo
+
+```bash
+# database e server
+mariadb -e "CREATE DATABASE gestionale" && mariadb gestionale < server/schema/mysql.sql
+cp server/config.example.php server/config.php   # e aggiungi http://localhost:5173 a cors_origini
+php -S 127.0.0.1:8080 -t server/public
+
+# interfaccia web
+cd app && npm install && npm run dev               # http://localhost:5173
+npm run build:web                                   # compila e copia in server/public
+
+# app Windows (serve Rust)
+npm run tauri dev
+npm run tauri build                                 # installer in src-tauri/target/release/bundle
+```
+
+Le build ufficiali le fa GitHub Actions: *Pacchetto web* (zip da caricare sul server) e *App Windows* (installer `.exe` e `.msi`).
