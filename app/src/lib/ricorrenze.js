@@ -64,7 +64,11 @@ export const ricorrenze = computed(() => {
     g.categoria = l.categoria || g.categoria
   }
   const out = []
-  const oggiS = oggi()
+  // data di riferimento: oggi, oppure l'ultima fattura importata se i dati si fermano prima
+  // (es. export aggiornato a fine mese), così non risultano in ritardo canoni ancora da fatturare
+  let ultimaGlobale = ''
+  for (const f of fatture.values()) if (f.data && f.data > ultimaGlobale) ultimaGlobale = f.data
+  const oggiS = ultimaGlobale && ultimaGlobale < oggi() ? ultimaGlobale : oggi()
   for (const [chiave, g] of gruppi) {
     const date = [...g.perData.keys()].sort()
     if (date.length < 2) continue
@@ -84,7 +88,7 @@ export const ricorrenze = computed(() => {
     const medio = importi.reduce((s, x) => s + x, 0) / importi.length
     const attesa = prossima(ultima, cad.nome)
     const ritardo = giorniTra(attesa, oggiS)
-    const stato = ritardo <= 15 ? 'Attiva' : ritardo <= cad.giorni ? 'In ritardo' : 'Interrotta'
+    const stato = ritardo <= 15 ? 'Attiva' : ritardo <= 200 ? 'In ritardo' : 'Interrotta'
     out.push({ chiave, cliente_id: g.cliente_id, voce: g.voce, categoria: g.categoria, cadenza: cad.nome, giorni: cad.giorni,
       volte: date.length, prima: date[0], ultima, importo, medio, annuo: medio * (365 / cad.giorni), prossima: attesa, stato,
       storico: date.map((d) => ({ data: d, importo: g.perData.get(d) })) })
