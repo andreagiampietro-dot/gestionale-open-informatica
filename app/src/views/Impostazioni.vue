@@ -57,7 +57,9 @@ async function confermaImport() {
   anteprima.value = null
   msgImport.value = 'Importazione in corso…'
   await importa(a)
-  msgImport.value = `Importati ${a.clienti.length} clienti, ${a.proposte.length} proposte, ${a.catalogo.length} servizi, ${a.trattative.length} trattative, ${a.scadenze.length} scadenze. Invio al server…`
+  msgImport.value = a.piano
+    ? `Piano commerciale: aggiornati ${a.piano.clienti} clienti, ${a.piano.nuove} proposte nuove, ${a.piano.aggiornate} aggiornate, ${a.piano.rimosse} generiche tolte. Invio al server…`
+    : `Importati ${a.clienti.length} clienti, ${a.proposte.length} proposte, ${a.catalogo.length} servizi, ${a.trattative.length} trattative, ${a.scadenze.length} scadenze. Invio al server…`
   try {
     await sincronizza()
     msgImport.value += ' fatto.'
@@ -206,9 +208,17 @@ async function cambiaPw() {
 
     <div class="riquadro">
       <h2>Importa dal gestionale Excel</h2>
-      <p class="muto">Carica Gestionale_Open_Informatica.xlsx. I clienti già presenti (stesso codice, partita IVA o nome, ad esempio arrivati da Easyfatt) non vengono duplicati: si aggiungono solo settore, priorità, proposte e gli altri campi ancora vuoti. Puoi ripetere l'importazione senza creare doppioni.</p>
+      <p class="muto">Carica Gestionale_Open_Informatica.xlsx. I clienti già presenti (stesso codice, partita IVA o nome, ad esempio arrivati da Easyfatt) non vengono duplicati: si aggiungono solo settore, priorità, proposte e gli altri campi ancora vuoti. Puoi ripetere l'importazione senza creare doppioni.
+        Qui si carica anche un piano commerciale (file con il foglio "Piano commerciale", ad esempio il piano dei clienti dormienti): aggiorna priorità, prossima azione, considerazioni e proposte dei clienti già presenti.</p>
       <input type="file" accept=".xlsx,.xls" @change="sceltoFile" />
-      <div v-if="anteprima" style="margin-top:12px">
+      <div v-if="anteprima && anteprima.piano" style="margin-top:12px">
+        <p>Piano commerciale: <strong>{{ anteprima.piano.clienti }}</strong> clienti da aggiornare (priorità, postazioni, prossima azione e considerazioni nelle note; lo stato non cambia).
+          Proposte: {{ anteprima.piano.nuove }} nuove, {{ anteprima.piano.aggiornate }} già presenti a cui si aggiunge il motivo, {{ anteprima.piano.rimosse }} proposte generiche automatiche tolte.</p>
+        <p v-if="anteprima.piano.nonTrovati.length" class="muto">Non trovati nel gestionale (saltati): {{ anteprima.piano.nonTrovati.join(', ') }}</p>
+        <button class="primario" @click="confermaImport">Importa</button>
+        <button @click="anteprima = null">Annulla</button>
+      </div>
+      <div v-else-if="anteprima" style="margin-top:12px">
         <p>Clienti nuovi: <strong>{{ anteprima.clienti.length - anteprima.completati }}</strong>; già presenti: {{ anteprima.saltati }} (di questi {{ anteprima.completati }} vengono completati nei campi vuoti, senza toccare il resto), {{ anteprima.proposte.length }} proposte,
           {{ anteprima.catalogo.length }} servizi del catalogo, {{ anteprima.trattative.length }} trattative, {{ anteprima.scadenze.length }} scadenze, {{ anteprima.fatturato.length }} righe di fatturato.</p>
         <button class="primario" @click="confermaImport">Importa</button>

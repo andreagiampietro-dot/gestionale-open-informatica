@@ -1,6 +1,6 @@
 // Importazione dal gestionale Excel (Gestionale_Open_Informatica.xlsx, versione 1).
 import * as XLSX from 'xlsx'
-import { righe, salvaMolte, sincronizza, idStabile } from './dati.js'
+import { righe, salvaMolte, sincronizza, idStabile, stato } from './dati.js'
 
 function testo(v) {
   if (v === null || v === undefined) return null
@@ -34,7 +34,8 @@ const esempio = (r) => String(r.Note || '').startsWith('RIGA DI ESEMPIO')
 export async function analizza(file) {
   await sincronizza().catch(() => {}) // dati aggiornati dal server, per non creare doppioni
   const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true })
-  if (!wb.Sheets.Clienti) throw new Error('Nel file manca il foglio "Clienti".')
+  if (!wb.Sheets.Clienti && wb.Sheets[FOGLIO_PIANO]) return analizzaPiano(wb)
+  if (!wb.Sheets.Clienti) throw new Error('Nel file manca il foglio "Clienti" (o "Piano commerciale").')
 
   const esistentiCodice = new Map()
   const esistentiPiva = new Map()
@@ -153,10 +154,97 @@ export async function analizza(file) {
   for (const t of trattative) t.id = await idStabile('excel', 'trattative', t.cliente_id, t.servizio, t.data_apertura)
   for (const s of scadenze) s.id = await idStabile('excel', 'scadenze', s.cliente_id, s.tipo, s.descrizione, s.data_scadenza)
   // righe collegate già presenti (stesso id) non si toccano: lo stato di una proposta cambiato a mano resta
-  const nuove = (tabella, l) => { const ids = new Set(righe(tabella).map((x) => x.id)); return l.filter((x) => !ids.has(x.id)) }
+  // anche le righe eliminate a mano (o tolte da un piano commerciale) non tornano
+  const nuove = (tabella, l) => { const ids = new Set(Object.keys(stato.tabelle[tabella])); return l.filter((x) => !ids.has(x.id)) }
   clienti.push(...aggiornati.values())
   return { clienti, proposte: nuove('proposte', proposte), catalogo, trattative: nuove('trattative', trattative),
     scadenze: nuove('scadenze', scadenze), fatturato, saltati, completati: aggiornati.size }
+}
+
+// --- Piano commerciale (es. Piano_dormienti_Open_Informatica.xlsx)
+// Aggiorna clienti già presenti: priorità, postazioni, prossima azione e data vengono sostituite;
+// le considerazioni vanno in un blocco delle note (rimpiazzato a ogni importazione, il resto delle note resta);
+// le proposte arrivano con il loro motivo. Le proposte generiche automatiche (Da proporre, senza motivo)
+// non presenti nel piano vengono tolte. Lo stato del cliente non si tocca.
+const FOGLIO_PIANO = 'Piano commerciale'
+const INIZIO_NOTE = '--- Analisi commerciale ---'
+const FINE_NOTE = '--- fine analisi ---'
+
+export function noteConAnalisi(note, titolo, testo) {
+  const blocco = `${INIZIO_NOTE}\n${titolo}\n${testo}\n${FINE_NOTE}`
+  const prima = note || ''
+  const i = prima.indexOf(INIZIO_NOTE)
+  const j = prima.indexOf(FINE_NOTE)
+  if (i >= 0 && j > i) return (prima.slice(0, i) + blocco + prima.slice(j + FINE_NOTE.length)).trim()
+  return prima.trim() ? `${prima.trim()}\n\n${blocco}` : blocco
+}
+
+async function analizzaPiano(wb) {
+  const perCod = new Map()
+  const perPiva = new Map()
+  const perNome = new Map()
+  const normPiva = (v) => String(v || '').toUpperCase().replace(/^IT/, '').replace(/\s/g, '')
+  for (const c of righe('clienti')) {
+    if (c.cod_open) perCod.set(String(c.cod_open), c)
+    if (c.piva) perPiva.set(normPiva(c.piva), c)
+    perNome.set(c.ragione_sociale.trim().toLowerCase(), c)
+  }
+  const proposteEsistenti = righe('proposte')
+  const clienti = []
+  const proposte = []
+  const nonTrovati = []
+  let nuove = 0
+  let aggiornate = 0
+  let rimosse = 0
+  for (const r of foglio(wb, FOGLIO_PIANO)) {
+    const nome = testo(r['Ragione sociale'])
+    if (!nome) continue
+    const cod = testo(r['Cod. Open'])
+    const piva = testo(r['Partita IVA'])
+    const c = (cod && perCod.get(cod)) || (piva && perPiva.get(normPiva(piva))) || perNome.get(nome.toLowerCase())
+    if (!c) { nonTrovati.push(nome); continue }
+    const agg = { ...c }
+    const priorita = testo(r['Priorità'])
+    if (priorita) agg.priorita = priorita
+    const post = numero(r.Postazioni)
+    if (post) agg.postazioni = post
+    agg.prossima_azione = testo(r['Prossima azione'])
+    agg.data_prossima_azione = data(r['Data prossima azione'])
+    const righeNote = [
+      testo(r.Gruppo) && `Gruppo: ${testo(r.Gruppo)}`,
+      testo(r.Considerazioni),
+      testo(r['Ultimi acquisti']) && `Ultimi acquisti: ${testo(r['Ultimi acquisti'])}`,
+      numero(r['Potenziale canone annuo stimato (€)']) && `Potenziale canone stimato: ${numero(r['Potenziale canone annuo stimato (€)'])} €/anno`,
+    ].filter(Boolean)
+    const titolo = testo(r.Titolo) || `Piano clienti dormienti (${new Date().toLocaleDateString('it-IT')})`
+    agg.note = noteConAnalisi(c.note, titolo, righeNote.join('\n'))
+    clienti.push(agg)
+
+    const delCliente = proposteEsistenti.filter((p) => p.cliente_id === c.id)
+    const nelPiano = new Set()
+    for (let i = 1; i <= 5; i++) {
+      const servizio = testo(r[`Proposta ${i}`])
+      if (!servizio) continue
+      const motivo = testo(r[`Motivo ${i}`])
+      nelPiano.add(servizio.toLowerCase())
+      const gia = delCliente.find((p) => p.servizio.toLowerCase() === servizio.toLowerCase())
+      if (gia) {
+        // stato scelto a mano resta; si aggiornano motivo e ordine
+        proposte.push({ ...gia, motivo: motivo || gia.motivo, ordine: i })
+        aggiornate++
+      } else {
+        proposte.push({ id: await idStabile('piano', 'proposte', c.id, servizio.toLowerCase()), cliente_id: c.id, servizio, ordine: i,
+          stato: 'Da proporre', motivo })
+        nuove++
+      }
+    }
+    for (const p of delCliente) {
+      if (nelPiano.has(p.servizio.toLowerCase())) continue
+      if (p.stato === 'Da proporre' && !p.motivo) { proposte.push({ ...p, deleted: 1 }); rimosse++ }
+    }
+  }
+  return { clienti, proposte, catalogo: [], trattative: [], scadenze: [], fatturato: [], saltati: 0, completati: clienti.length,
+    piano: { clienti: clienti.length, nuove, aggiornate, rimosse, nonTrovati } }
 }
 
 export async function importa(anteprima) {
