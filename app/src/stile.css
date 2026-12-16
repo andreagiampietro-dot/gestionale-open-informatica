@@ -69,6 +69,7 @@ button:disabled { opacity: .5; cursor: default; }
 .lista-proposte { list-style: none; padding: 0; margin: 0; }
 .lista-proposte li { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid #edf0f3; }
 .lista-proposte li .nome { flex: 1; }
+.lista-proposte li .motivo { font-size: 0.86em; color: #4a5a6a; font-style: italic; }
 .barre .riga { display: grid; grid-template-columns: 160px 1fr 50px; gap: 8px; align-items: center; margin: 5px 0; font-size: 13px; }
 .barre .barra-dato { height: 12px; background: var(--blu); border-radius: 3px; min-width: 2px; }
 @media (max-width: 800px) {

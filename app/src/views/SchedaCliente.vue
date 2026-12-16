@@ -186,6 +186,7 @@ const fogliExcel = () => {
               <span class="muto">{{ i + 1 }}.</span>
               <span class="nome" :title="descrizione(p.servizio)?.descrizione">{{ p.servizio }}
                 <br v-if="descrizione(p.servizio)" /><span v-if="descrizione(p.servizio)" class="muto">{{ descrizione(p.servizio).prezzo }}</span>
+                <br v-if="p.motivo" /><span v-if="p.motivo" class="motivo">{{ p.motivo }}</span>
               </span>
               <select :value="p.stato" :class="'badge ' + (classeStato[p.stato] || '')" @change="salva('proposte', { id: p.id, stato: $event.target.value })">
                 <option v-for="s in STATI_PROPOSTA" :key="s">{{ s }}</option>
