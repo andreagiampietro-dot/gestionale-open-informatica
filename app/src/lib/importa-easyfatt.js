@@ -237,14 +237,19 @@ export async function creaCanoniOpen() {
   for (const r of ricorrenze.value.filter((x) => x.fonte === FONTE)) {
     const idm = 'ricorrenza:' + r.chiave
     const prima = esist.get(idm)
-    const attiva = r.stato !== 'Interrotta'
+    const attiva = r.stato !== 'Interrotta' && !r.cessata
     canoni.push({ ...(prima || {}), id: prima?.id || await idStabile('commesse', idm), cliente_id: r.cliente_id, fonte: FONTE,
       id_esterno: idm, titolo: prima?.titolo || r.voce, data: prima?.data || r.prima, tipo: 'Canone',
       descrizione: `${r.cadenza}, ${r.volte} fatture dal ${r.prima.split('-').reverse().join('/')} (rilevato dalle fatture Easyfatt)`,
       stato: attiva ? 'Attiva' : 'Chiusa', ultima_fattura: r.ultima, data_chiusura: attiva ? null : r.ultima,
-      importo_annuo: prima?.importo_annuo ?? Math.round(r.annuo),
-      data_rinnovo: prima?.data_rinnovo && prima.data_rinnovo > r.prossima ? prima.data_rinnovo : r.prossima })
+      // con una correzione fatta nello scadenziario valgono i suoi importi e date
+      importo_annuo: r.manuale ? Math.round(r.annuo) : prima?.importo_annuo ?? Math.round(r.annuo),
+      data_rinnovo: r.manuale || !(prima?.data_rinnovo > r.prossima) ? r.prossima : prima.data_rinnovo,
+      note: r.nota || prima?.note || null })
   }
-  await salvaMolte('commesse', canoni)
+  // voci che non risultano più ricorrenti (o raggruppate in modo diverso): il canone generato in automatico si toglie
+  const valide = new Set(canoni.map((c) => c.id_esterno))
+  const vecchi = [...esist.values()].filter((c) => String(c.id_esterno).startsWith('ricorrenza:') && !valide.has(c.id_esterno))
+  await salvaMolte('commesse', [...canoni, ...vecchi.map((c) => ({ ...c, deleted: 1 }))])
   return canoni.filter((c) => c.stato === 'Attiva').length
 }
