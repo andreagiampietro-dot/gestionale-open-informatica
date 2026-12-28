@@ -415,7 +415,7 @@ export function perCliente(tabella, clienteId) {
 }
 
 // Impostazioni condivise (tabella impostazioni, id fisso per chiave)
-const ID_IMPOSTAZIONI = { link_man: '00000000-0000-4000-8000-0000000011a1' }
+const ID_IMPOSTAZIONI = { link_man: '00000000-0000-4000-8000-0000000011a1', ultimo_import_easyfatt: '00000000-0000-4000-8000-0000000011a2' }
 export function impostazione(chiave) {
   const r = stato.tabelle.impostazioni[ID_IMPOSTAZIONI[chiave]]
   return r && !r.deleted ? r.valore : null

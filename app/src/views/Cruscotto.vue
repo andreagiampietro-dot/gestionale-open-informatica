@@ -1,4 +1,9 @@
 <script setup>
+import ControlloFattura from '../components/ControlloFattura.vue'
+import ModuloAzioneFatta from '../components/ModuloAzioneFatta.vue'
+import { ref } from 'vue'
+import { impostazione } from '../lib/dati.js'
+import { desktop } from '../lib/piattaforma.js'
 import { computed } from 'vue'
 import { stato, righe, clientiVisibili, cliente, passaFiltroProvenienza, passaFiltroFonte } from '../lib/dati.js'
 import { FASI_APERTE, PREVENTIVI_APERTI, giorniDa, dataIt, euro, oggi } from '../lib/costanti.js'
@@ -51,20 +56,35 @@ const azioni = computed(() => {
   const l = []
   for (const c of clientiVisibili.value) {
     if (c.data_prossima_azione && giorniDa(c.data_prossima_azione) <= 14) {
-      l.push({ data: c.data_prossima_azione, testo: c.prossima_azione || 'Azione', cliente: c })
+      l.push({ data: c.data_prossima_azione, testo: c.prossima_azione || 'Azione', cliente: c, tabella: 'clienti', id: c.id, cliente_id: c.id })
     }
   }
   for (const t of aperte.value) {
     if (t.data_prossima_azione && giorniDa(t.data_prossima_azione) <= 14) {
-      l.push({ data: t.data_prossima_azione, testo: `${t.prossima_azione || 'Azione'} (${t.servizio || 'trattativa'})`, cliente: cliente(t.cliente_id) })
+      l.push({ data: t.data_prossima_azione, testo: `${t.prossima_azione || 'Azione'} (${t.servizio || 'trattativa'})`, cliente: cliente(t.cliente_id), tabella: 'trattative', id: t.id, cliente_id: t.cliente_id })
     }
   }
   return l.sort((a, b) => a.data.localeCompare(b.data)).slice(0, 30)
+})
+const azioneAperta = ref(null)
+// promemoria: importare il backup di Easyfatt almeno una volta al mese
+const easyfatt = computed(() => {
+  let v = null
+  try { v = JSON.parse(impostazione('ultimo_import_easyfatt') || 'null') } catch { v = null }
+  const giorni = v?.il ? -giorniDa(v.il) : null
+  return { ...v, giorni, scaduto: giorni === null || giorni > 31 }
 })
 const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g <= 7 ? 'arancio' : '' }
 </script>
 
 <template>
+  <div v-if="easyfatt.scaduto" class="riquadro" style="border-left:4px solid var(--rosso);margin-bottom:16px">
+    <strong>Importa il nuovo backup di Danea Easyfatt.</strong>
+    <span v-if="easyfatt.il"> L'ultima importazione è del {{ dataIt(easyfatt.il) }} ({{ easyfatt.giorni }} giorni fa), con documenti fino al {{ dataIt(easyfatt.dati_al) }}.</span>
+    <span v-else> Non risulta ancora nessuna importazione registrata.</span>
+    Fatture, canoni e controlli sulle scadenze di Open Informatica si aggiornano solo così.
+    <router-link v-if="desktop" to="/impostazioni">Vai a Impostazioni</router-link><span v-else class="muto"> Si fa dall'app Windows.</span>
+  </div>
   <h1>Cruscotto <span class="muto" style="font-size:13px;font-weight:400">{{ stato.provenienza === 'Tutti' ? 'tutti i clienti' : stato.provenienza }} · {{ dataIt(oggi()) }}</span></h1>
   <div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px">
     <div class="kpi"><div class="etichetta">Clienti</div><div class="valore">{{ clientiVisibili.length }}</div></div>
@@ -77,13 +97,16 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g 
   </div>
 
   <div class="griglia">
-    <div class="riquadro">
+    <div class="riquadro" style="grid-column:span 2">
       <h2>Prossime azioni (entro 14 giorni)</h2>
       <p v-if="!azioni.length" class="muto">Nessuna azione in programma.</p>
       <table v-else>
         <tr v-for="(a, i) in azioni" :key="i">
           <td><span class="badge" :class="classeGiorni(a.data)">{{ dataIt(a.data) }}</span></td>
-          <td><router-link :to="'/clienti/' + a.cliente.id">{{ a.cliente.ragione_sociale }}</router-link><br /><span class="muto">{{ a.testo }}</span></td>
+          <td><router-link :to="'/clienti/' + a.cliente.id">{{ a.cliente.ragione_sociale }}</router-link><br /><span class="muto">{{ a.testo }}</span>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px">
+              <button class="piccolo" title="Registra nel diario e togli dalle prossime azioni" @click="azioneAperta = a">Fatto / Inviato</button>
+              <ControlloFattura :cliente-id="a.cliente_id" :testo="a.testo" :data="a.data" /></div></td>
         </tr>
       </table>
     </div>
@@ -100,7 +123,8 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g 
       <table v-else>
         <tr v-for="c in rinnovi.slice(0, 15)" :key="c.id">
           <td><span class="badge" :class="classeGiorni(c.data_rinnovo)">{{ dataIt(c.data_rinnovo) }}</span></td>
-          <td><router-link :to="'/clienti/' + c.cliente_id">{{ cliente(c.cliente_id)?.ragione_sociale }}</router-link><br /><span class="muto">{{ c.titolo }} · {{ euro(c.importo_annuo) }}/anno</span></td>
+          <td><router-link :to="'/clienti/' + c.cliente_id">{{ cliente(c.cliente_id)?.ragione_sociale }}</router-link><br /><span class="muto">{{ c.titolo }} · {{ euro(c.importo_annuo) }}/anno</span>
+            <br /><ControlloFattura :cliente-id="c.cliente_id" :testo="c.titolo" :data="c.data_rinnovo" /></td>
         </tr>
       </table>
     </div>
@@ -110,7 +134,8 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g 
       <table v-else>
         <tr v-for="s in scadenze.slice(0, 15)" :key="s.id">
           <td><span class="badge" :class="classeGiorni(s.data_scadenza)">{{ dataIt(s.data_scadenza) }}</span></td>
-          <td><router-link :to="'/clienti/' + s.cliente_id">{{ cliente(s.cliente_id)?.ragione_sociale }}</router-link><br /><span class="muto">{{ s.tipo }} · {{ s.descrizione }}</span></td>
+          <td><router-link :to="'/clienti/' + s.cliente_id">{{ cliente(s.cliente_id)?.ragione_sociale }}</router-link><br /><span class="muto">{{ s.tipo }} · {{ s.descrizione }}</span>
+            <br /><ControlloFattura :cliente-id="s.cliente_id" :testo="s.tipo + ' ' + (s.descrizione || '')" :data="s.data_scadenza" /></td>
         </tr>
       </table>
     </div>
@@ -130,4 +155,5 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g 
       <div v-for="r in perStato" :key="r.k" class="riga"><span>{{ r.k }}</span><div class="barra-dato" :style="{ width: r.pct + '%' }"></div><span>{{ r.n }}</span></div>
     </div>
   </div>
+  <ModuloAzioneFatta v-if="azioneAperta" :azione="azioneAperta" @chiudi="azioneAperta = null" />
 </template>

@@ -1,4 +1,5 @@
 <script setup>
+import ControlloFattura from '../components/ControlloFattura.vue'
 import BottoneExcel from '../components/BottoneExcel.vue'
 import { ref, computed } from 'vue'
 import { righe, cliente, passaFiltroProvenienza } from '../lib/dati.js'
@@ -47,7 +48,7 @@ const fogliExcel = () => [{ nome: 'Scadenze', righe: elenco.value.map((s) => ({ 
           <td><span class="badge" :class="classe(s.g)">{{ s.g }}</span></td>
           <td><router-link :to="'/clienti/' + s.cliente_id" @click.stop>{{ s.c.ragione_sociale }}</router-link><br /><Provenienza :valore="s.c.provenienza" /></td>
           <td>{{ s.tipo }}</td>
-          <td>{{ s.descrizione }}</td>
+          <td>{{ s.descrizione }} <ControlloFattura v-if="!['Rinnovato', 'Chiuso'].includes(s.stato)" :cliente-id="s.cliente_id" :testo="s.tipo + ' ' + (s.descrizione || '')" :data="s.data_scadenza" /></td>
           <td>{{ s.stato }}</td>
         </tr>
         <tr v-if="!elenco.length"><td colspan="6" class="muto">Nessuna scadenza.</td></tr>

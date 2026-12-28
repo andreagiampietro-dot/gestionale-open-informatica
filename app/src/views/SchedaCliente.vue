@@ -1,4 +1,6 @@
 <script setup>
+import ControlloFattura from '../components/ControlloFattura.vue'
+import ModuloAzioneFatta from '../components/ModuloAzioneFatta.vue'
 import BottoneExcel from '../components/BottoneExcel.vue'
 import { righe as righeTabella } from '../lib/dati.js'
 import { ref, computed, watch } from 'vue'
@@ -72,6 +74,8 @@ const commesse = computed(() => perCliente('commesse', props.id).sort((a, b) => 
 const preventivi = computed(() => perCliente('preventivi', props.id).sort((a, b) => String(b.data).localeCompare(String(a.data))))
 const canoneAnnuo = computed(() => commesse.value.filter((c) => c.tipo === 'Canone' && c.stato === 'Attiva').reduce((s, c) => s + (Number(c.importo_annuo) || 0), 0))
 const modCommessa = ref(null)
+const azioneAperta = ref(null)
+const apriAzione = (tabella, r, testo) => { azioneAperta.value = { tabella, id: r.id, cliente_id: props.id, testo, data: r.data_prossima_azione } }
 const modPreventivo = ref(null)
 const modTrattativa = ref(null)
 const modScadenza = ref(null)
@@ -141,6 +145,23 @@ const fogliExcel = () => {
       <div v-for="f in fatturato.slice(0, 3)" :key="f.id" class="kpi"><div class="etichetta">Fatturato {{ f.fonte }} {{ f.anno }}</div><div class="valore">{{ euro(f.importo) }}</div></div>
       <div v-if="c.ultima_fattura" class="kpi"><div class="etichetta">Ultima fattura</div><div class="valore" style="font-size:20px">{{ dataIt(c.ultima_fattura) }}</div></div>
       <div class="kpi"><div class="etichetta">Scadenze entro 90 gg</div><div class="valore">{{ scadenze.filter((s) => { const g = giorniDa(s.data_scadenza); return g !== null && g >= 0 && g <= 90 }).length }}</div></div>
+    </div>
+
+    <div v-if="c.data_prossima_azione || aperte.some((t) => t.data_prossima_azione)" class="riquadro">
+      <h2>Prossime azioni</h2>
+      <table>
+        <tr v-if="c.data_prossima_azione">
+          <td style="width:110px"><span class="badge" :class="classeGiorni(c.data_prossima_azione)">{{ dataIt(c.data_prossima_azione) }}</span></td>
+          <td>{{ c.prossima_azione || 'Azione' }} <ControlloFattura :cliente-id="c.id" :testo="c.prossima_azione" :data="c.data_prossima_azione" /></td>
+          <td style="width:1%"><button class="piccolo" @click="apriAzione('clienti', c, c.prossima_azione || 'Azione')">Fatto / Inviato</button></td>
+        </tr>
+        <tr v-for="t in aperte.filter((x) => x.data_prossima_azione)" :key="t.id">
+          <td><span class="badge" :class="classeGiorni(t.data_prossima_azione)">{{ dataIt(t.data_prossima_azione) }}</span></td>
+          <td>{{ t.prossima_azione || 'Azione' }} <span class="muto">({{ t.servizio || 'trattativa' }})</span>
+            <ControlloFattura :cliente-id="c.id" :testo="(t.prossima_azione || '') + ' ' + (t.servizio || '')" :data="t.data_prossima_azione" /></td>
+          <td><button class="piccolo" @click="apriAzione('trattative', t, `${t.prossima_azione || 'Azione'} (${t.servizio || 'trattativa'})`)">Fatto / Inviato</button></td>
+        </tr>
+      </table>
     </div>
 
     <div class="griglia" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)">
@@ -278,6 +299,7 @@ const fogliExcel = () => {
     <ModuloTrattativa v-if="modTrattativa" :riga="modTrattativa" cliente-fisso @chiudi="modTrattativa = null" />
     <ModuloCommessa v-if="modCommessa" :riga="modCommessa" cliente-fisso @chiudi="modCommessa = null" />
     <ModuloPreventivo v-if="modPreventivo" :riga="modPreventivo" cliente-fisso @chiudi="modPreventivo = null" />
+    <ModuloAzioneFatta v-if="azioneAperta" :azione="azioneAperta" @chiudi="azioneAperta = null" />
     <ModuloScadenza v-if="modScadenza" :riga="modScadenza" cliente-fisso @chiudi="modScadenza = null" />
   </template>
 </template>

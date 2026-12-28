@@ -2,7 +2,7 @@
 // La lettura del file la fa l'app Windows (comando leggi_easyfatt); qui si trasformano i dati nel formato del gestionale.
 // Tutto ciò che arriva da Easyfatt ha fonte "Open Informatica". Si può ripetere: le righe già importate
 // (stesso id Easyfatt) vengono aggiornate, non duplicate.
-import { righe, salvaMolte, sincronizza, idStabile as idStabileBase } from './dati.js'
+import { righe, salvaMolte, sincronizza, salvaImpostazione, idStabile as idStabileBase } from './dati.js'
 import { oggi } from './costanti.js'
 import { ricorrenze } from './ricorrenze.js'
 
@@ -220,6 +220,8 @@ export async function importaEasyfatt(a) {
   await salvaMolte('bilancio', a.bilancio)
   await salvaMolte('acquisti', a.acquisti)
   await salvaMolte('fatturato', a.fatturato)
+  // data dell'importazione e dell'ultimo documento: il cruscotto avvisa se è passato più di un mese
+  await salvaImpostazione('ultimo_import_easyfatt', JSON.stringify({ il: oggi(), dati_al: a.al }))
   return creaCanoniOpen()
 }
 
