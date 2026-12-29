@@ -23,4 +23,6 @@ export const COLONNE = {
   bilancio: ['anno', 'fonte', 'ricavi', 'straordinario', 'acquisti', 'personale_in_acquisti', 'costo_ore', 'ore',
     'non_pagato', 'note'],
   acquisti: ['anno', 'fonte', 'fornitore', 'importo', 'n_fatture'],
+  fatture_elettroniche: ['fonte', 'id_esterno', 'verso', 'tipo', 'numero', 'data', 'data_ricezione', 'controparte',
+    'id_fiscale', 'totale', 'stato', 'nome_file', 'id_sdi'],
 }

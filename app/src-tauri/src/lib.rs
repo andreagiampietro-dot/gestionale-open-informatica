@@ -1,4 +1,5 @@
 mod easyfatt;
+mod pacchetto;
 
 use tauri::Manager;
 
@@ -28,6 +29,29 @@ fn salva_file(percorso: String, dati: Vec<u8>) -> Result<(), String> {
     std::fs::write(&percorso, dati).map_err(|e| format!("Impossibile salvare il file: {e}"))
 }
 
+/// Legge le fatture elettroniche (XML/P7M, anche in .zip) di una cartella scelta dall'utente.
+#[tauri::command]
+async fn leggi_cartella_xml(cartella: String) -> Result<Vec<pacchetto::FileXml>, String> {
+    tauri::async_runtime::spawn_blocking(move || pacchetto::leggi_cartella(cartella.as_ref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Crea lo ZIP per la commercialista con gli XML originali e il riepilogo.
+#[tauri::command]
+async fn crea_zip_fatture(
+    destinazione: String,
+    voci: Vec<pacchetto::VoceZip>,
+    riepilogo_nome: String,
+    riepilogo: Vec<u8>,
+) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pacchetto::crea_zip(destinazione.as_ref(), &voci, &[(riepilogo_nome, riepilogo)])
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn libreria_firebird(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     if let Ok(p) = std::env::var("GESTIONALE_FBEMBED") {
         return Ok(p.into());
@@ -47,7 +71,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file])
+        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, leggi_cartella_xml, crea_zip_fatture])
         .run(tauri::generate_context!())
         .expect("errore all'avvio del gestionale");
 }

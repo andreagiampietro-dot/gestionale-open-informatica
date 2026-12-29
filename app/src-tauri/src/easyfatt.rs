@@ -13,6 +13,9 @@ const QUERY: &[(&str, &str)] = &[
         FROM "TDocTestate" WHERE "TipoDoc" IN ('I','N','Q','C','U','V')"#),
     ("righe", r#"SELECT r."IDDocRiga", r."IDDoc", r."CodArticolo", r."Desc", r."Qta", r."ImportoNettoRiga"
         FROM "TDocRighe" r JOIN "TDocTestate" t ON t."IDDoc" = r."IDDoc" WHERE t."TipoDoc" IN ('I','N','Q','C')"#),
+    // elenco delle fatture elettroniche inviate e ricevute (Danea non tiene gli XML nell'archivio, solo questi dati)
+    ("fatture_elettroniche", r#"SELECT "IDAgyo", "Acq", "Inviata", "TipoDocFE", "NumDoc", "DataDoc", "CodiceFiscale",
+        "Nome", "TotDovuto", "Stato", "NomeFile", "IDSdi", "DataRicezione" FROM "TAgyo""#),
 ];
 
 fn valore(v: &SqlType) -> Value {

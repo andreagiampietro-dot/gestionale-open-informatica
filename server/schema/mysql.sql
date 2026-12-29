@@ -303,3 +303,26 @@ CREATE TABLE IF NOT EXISTS acquisti (
   rev          BIGINT UNSIGNED NOT NULL,
   INDEX (rev)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Elenco delle fatture elettroniche inviate e ricevute (da Easyfatt): serve a controllare
+-- che il pacchetto trimestrale per la commercialista contenga tutti gli XML originali
+CREATE TABLE IF NOT EXISTS fatture_elettroniche (
+  id              CHAR(36) PRIMARY KEY,
+  fonte           VARCHAR(40) NOT NULL,
+  id_esterno      VARCHAR(80) NULL,
+  verso           VARCHAR(20) NULL,
+  tipo            VARCHAR(10) NULL,
+  numero          VARCHAR(80) NULL,
+  data            DATE NULL,
+  data_ricezione  DATE NULL,
+  controparte     VARCHAR(255) NULL,
+  id_fiscale      VARCHAR(40) NULL,
+  totale          DECIMAL(12,2) NULL,
+  stato           VARCHAR(40) NULL,
+  nome_file       VARCHAR(255) NULL,
+  id_sdi          VARCHAR(40) NULL,
+  updated_at      BIGINT NOT NULL,
+  deleted         TINYINT(1) NOT NULL DEFAULT 0,
+  rev             BIGINT UNSIGNED NOT NULL,
+  INDEX (rev)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

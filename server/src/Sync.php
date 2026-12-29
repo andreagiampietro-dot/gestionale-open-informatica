@@ -33,6 +33,8 @@ final class Sync
         'bilancio' => ['anno', 'fonte', 'ricavi', 'straordinario', 'acquisti', 'personale_in_acquisti', 'costo_ore', 'ore',
             'non_pagato', 'note'],
         'acquisti' => ['anno', 'fonte', 'fornitore', 'importo', 'n_fatture'],
+        'fatture_elettroniche' => ['fonte', 'id_esterno', 'verso', 'tipo', 'numero', 'data', 'data_ricezione', 'controparte',
+            'id_fiscale', 'totale', 'stato', 'nome_file', 'id_sdi'],
     ];
     private const OBBLIGATORI = [
         'clienti' => ['ragione_sociale'], 'catalogo' => ['servizio'], 'proposte' => ['cliente_id', 'servizio'],
@@ -42,12 +44,13 @@ final class Sync
         'commesse' => ['cliente_id'], 'preventivi' => ['cliente_id'], 'preventivi_linee' => ['preventivo_id'],
         'fatture' => ['cliente_id'], 'fatture_linee' => ['fattura_id'],
         'bilancio' => ['anno', 'fonte'], 'acquisti' => ['anno', 'fonte', 'fornitore'],
+        'fatture_elettroniche' => ['fonte'],
     ];
     private const NUMERICI = ['postazioni', 'ordine', 'attivo', 'valore_una_tantum', 'canone_mensile', 'anno', 'importo',
         'importo_annuo', 'fatturato', 'totale', 'quantita', 'imponibile', 'pagata', 'da_pagare',
         'ricavi', 'straordinario', 'acquisti', 'personale_in_acquisti', 'costo_ore', 'ore', 'non_pagato', 'n_fatture'];
     private const DATE = ['data_prossima_azione', 'data_apertura', 'data_scadenza', 'data', 'ultima_fattura',
-        'data_rinnovo', 'data_consegna', 'data_chiusura', 'accettato_il'];
+        'data_rinnovo', 'data_consegna', 'data_chiusura', 'accettato_il', 'data_ricezione'];
     public const LIMITE_PULL = 5000;
     public const LIMITE_PUSH = 5000;
 

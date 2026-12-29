@@ -29,6 +29,8 @@ export function categoria(testo) {
   return 'Altro'
 }
 
+const COLONNE_FE = COLONNE.fatture_elettroniche
+
 function indice(tabella) {
   const m = new Map()
   for (const r of righe(tabella)) if (r.fonte === FONTE && r.id_esterno) m.set(String(r.id_esterno), r)
@@ -203,8 +205,24 @@ export async function analizzaEasyfatt(dati) {
     fatturato.push({ id: await idStabile('fatturato', cliente_id, a), cliente_id, anno: Number(a), fonte: FONTE, importo: tondo(importo) })
   }
 
+  // --- elenco fatture elettroniche (per il pacchetto trimestrale della commercialista)
+  const feEsist = indice('fatture_elettroniche')
+  const fattureElettroniche = []
+  for (const x of dati.fatture_elettroniche || []) {
+    if (!x.IDAgyo || !x.DataDoc) continue
+    const idm = 'agyo-' + x.IDAgyo
+    const prima = feEsist.get(idm)
+    // Acq=0: emessa; Acq=1 e Inviata=1: autofattura (TD16-TD19, integrazione reverse charge) inviata da noi; altrimenti ricevuta
+    const verso = !Number(x.Acq) ? 'Emessa' : Number(x.Inviata) ? 'Autofattura' : 'Ricevuta'
+    const r = { id: prima?.id || await idStabile('fatture_elettroniche', idm), fonte: FONTE, id_esterno: idm, verso,
+      tipo: x.TipoDocFE || null, numero: x.NumDoc || null, data: x.DataDoc, data_ricezione: x.DataRicezione || null,
+      controparte: x.Nome || null, id_fiscale: x.CodiceFiscale || null, totale: n(x.TotDovuto), stato: x.Stato || null,
+      nome_file: x.NomeFile || null, id_sdi: x.IDSdi || null }
+    if (!prima || COLONNE_FE.some((c) => String(prima[c] ?? '') !== String(r[c] ?? ''))) fattureElettroniche.push(r)
+  }
+
   const date = vendite.map((d) => d.Data).sort()
-  return { nuoviClienti, clientiAggiornati, fatture, lineeFatt, preventivi, lineePrev, lineePrevVecchie, bilancio, acquisti, fatturato,
+  return { fattureElettroniche, nuoviClienti, clientiAggiornati, fatture, lineeFatt, preventivi, lineePrev, lineePrevVecchie, bilancio, acquisti, fatturato,
     senzaCliente, dal: date[0], al: date[date.length - 1] || oggi(),
     ricavi: tondo(vendite.reduce((s, d) => s + (n(d.TotNetto) || 0), 0)),
     fornitori: new Set([...perFornitore.values()].map((x) => x.fornitore)).size }
@@ -220,6 +238,7 @@ export async function importaEasyfatt(a) {
   await salvaMolte('bilancio', a.bilancio)
   await salvaMolte('acquisti', a.acquisti)
   await salvaMolte('fatturato', a.fatturato)
+  if (a.fattureElettroniche?.length) await salvaMolte('fatture_elettroniche', a.fattureElettroniche)
   // data dell'importazione e dell'ultimo documento: il cruscotto avvisa se è passato più di un mese
   await salvaImpostazione('ultimo_import_easyfatt', JSON.stringify({ il: oggi(), dati_al: a.al }))
   return creaCanoniOpen()
