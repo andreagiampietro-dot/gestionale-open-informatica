@@ -7,7 +7,7 @@ import {
   fornitori, salvaFornitori, FORNITORI_PREDEFINITI, periodo, cercaBollette, salvaPdf, credenzialiGmail,
   salvaCredenzialiGmail, collegaGmail, apriPdf,
   vociManuali, salvaVociManuali, aggiungiDocumenti, elencaTrimestre, apriPercorso, cartellaTrimestre, creaZipTrimestre, pulisci,
-  percorsiPdf, trimestreProposto, preparaCartelle, rinominaCartellaFornitore, cartellaFornitore, urlAnteprimaAllegato, urlAnteprimaFile, anteprimaPossibile, scegliCartella, cartellaBollette, salvaCartellaBollette,
+  percorsiPdf, trimestreProposto, periodoLibero, trimestriDel, preparaCartelle, rinominaCartellaFornitore, cartellaFornitore, urlAnteprimaAllegato, urlAnteprimaFile, anteprimaPossibile, scegliCartella, cartellaBollette, salvaCartellaBollette,
 } from '../lib/bollette.js'
 
 // trimestre proposto: quello in corso
@@ -16,8 +16,19 @@ const oggi = new Date()
 const proposto = trimestreProposto(oggi)
 const anno = ref(proposto.anno)
 const q = ref(proposto.q)
-const anni = Array.from({ length: 6 }, (_, i) => oggi.getFullYear() - i)
-const per = computed(() => periodo(anno.value, q.value))
+// anno libero: l'elenco propone dal 2015 all'anno prossimo, ma si può scrivere qualsiasi anno
+const anni = Array.from({ length: oggi.getFullYear() + 2 - 2015 }, (_, i) => oggi.getFullYear() + 1 - i)
+const annoOk = computed(() => Number.isInteger(anno.value) && anno.value >= 2000 && anno.value <= 2100)
+// intervallo personalizzato (ricerca nella posta): ogni bolletta va nella cartella del trimestre della sua data
+const libero = ref(false)
+const pq = periodo(proposto.anno, proposto.q)
+const dal = ref(pq.dal)
+const al = ref(pq.al)
+const intervalloOk = computed(() => !!dal.value && !!al.value && dal.value <= al.value)
+const per = computed(() => (libero.value ? (intervalloOk.value ? periodoLibero(dal.value, al.value) : { dal: dal.value, al: al.value }) : periodo(anno.value, q.value)))
+const trimestriIntervallo = computed(() => (libero.value && intervalloOk.value ? trimestriDel(per.value) : []))
+const nomeT = (t) => `${t.anno}-T${t.q}`
+const puoCercare = computed(() => (libero.value ? intervalloOk.value : annoOk.value))
 
 const risultato = ref(null)
 const occupato = ref('')
@@ -29,9 +40,13 @@ async function cerca() {
   risultato.value = null
   occupato.value = 'Ricerca in corso…'
   try {
-    const r = await cercaBollette(anno.value, q.value, (t) => { occupato.value = 'Ricerca: ' + t })
+    const av = (t) => { occupato.value = 'Ricerca: ' + t }
+    const r = libero.value ? await cercaBollette(per.value, null, av) : await cercaBollette(anno.value, q.value, av)
     risultato.value = r
-    if (cartella.value) { await preparaCartelle(cartella.value, anno.value, q.value).catch(() => {}); await aggiornaCartella() }
+    if (cartella.value) {
+      for (const t of r.trimestri) await preparaCartelle(cartella.value, t.anno, t.q).catch(() => {})
+      await aggiornaCartella()
+    }
     scelti.value = new Set(r.righe.filter((x) => x.pdf.length).map((x) => x.id))
   } catch (e) {
     errore.value = e?.message || String(e)
@@ -62,7 +77,14 @@ const kb = (b) => (b ? Math.max(1, Math.round(b / 1024)) + ' KB' : '')
 
 // percorsi già presenti nella cartella del trimestre (per il segno "salvato")
 const norm = (p) => String(p).replaceAll('/', '\\').toLowerCase()
-const giaSalvati = computed(() => new Set(contenuto.value.map((f) => norm(f.percorso))))
+const contenutoRisultato = ref([])
+async function aggiornaRisultato() {
+  const ts = risultato.value?.libero ? risultato.value.trimestri : []
+  const tutti = []
+  if (cartella.value) for (const t of ts) tutti.push(...(await elencaTrimestre(cartella.value, t.anno, t.q).catch(() => [])))
+  contenutoRisultato.value = tutti
+}
+const giaSalvati = computed(() => new Set([...contenuto.value, ...contenutoRisultato.value].map((f) => norm(f.percorso))))
 const percorsiRiga = (r) => (cartella.value && risultato.value ? percorsiPdf(risultato.value, r, cartella.value) : [])
 const salvato = (r, i) => giaSalvati.value.has(norm(percorsiRiga(r)[i] || ''))
 const relativo = (p) => p.slice(cartella.value.replace(/[\\/]+$/, '').length + 1)
@@ -112,9 +134,10 @@ const contenuto = ref([])
 const msgCart = ref('')
 async function aggiornaCartella() {
   if (!desktop || !cartella.value) { contenuto.value = []; return }
-  try { contenuto.value = await elencaTrimestre(cartella.value, anno.value, q.value) } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
+  if (annoOk.value) try { contenuto.value = await elencaTrimestre(cartella.value, anno.value, q.value) } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
+  await aggiornaRisultato()
 }
-watch([anno, q], async () => { if (cartella.value) await preparaCartelle(cartella.value, anno.value, q.value).catch(() => {}); await aggiornaCartella() })
+watch([anno, q], async () => { if (!annoOk.value) return; if (cartella.value) await preparaCartelle(cartella.value, anno.value, q.value).catch(() => {}); await aggiornaCartella() })
 const voci = ref(vociManuali())
 const altraVoce = ref('')
 const perVoce = computed(() => {
@@ -170,7 +193,7 @@ async function salva() {
   try {
     const r = await salvaPdf(risultato.value, risultato.value.righe.filter((x) => scelti.value.has(x.id)), cartella.value, giaSalvati.value)
     await aggiornaCartella()
-    msgSalva.value = r.n ? `Salvati ${r.n} PDF in ${r.cartella}, una cartella per fornitore.` : 'Erano già tutti salvati.'
+    msgSalva.value = r.n ? `Salvati ${r.n} PDF in ${r.cartella}, una cartella per fornitore${risultato.value.libero ? ' nel trimestre della data di ogni bolletta' : ''}.` : 'Erano già tutti salvati.'
   } catch (e) {
     msgSalva.value = 'Errore: ' + (e?.message || e)
   }
@@ -247,27 +270,39 @@ async function scollega() {
 
   <template v-else>
     <div class="filtri">
-      <select v-model.number="anno"><option v-for="a in anni" :key="a" :value="a">{{ a }}</option></select>
-      <select v-model.number="q">
-        <option :value="1">1° trimestre (gen–mar)</option><option :value="2">2° trimestre (apr–giu)</option>
-        <option :value="3">3° trimestre (lug–set)</option><option :value="4">4° trimestre (ott–dic)</option>
-      </select>
-      <span class="muto">dal {{ dataIt(per.dal) }} al {{ dataIt(per.al) }}</span>
-      <button class="primario" :disabled="!!occupato || !gm" @click="cerca">Cerca nella posta</button>
+      <template v-if="!libero">
+        <input v-model.number="anno" type="number" min="2000" max="2100" list="anni-bollette" style="width:96px" title="Scegli dall'elenco o scrivi qualsiasi anno" />
+        <datalist id="anni-bollette"><option v-for="a in anni" :key="a" :value="a" /></datalist>
+        <select v-model.number="q">
+          <option :value="1">1° trimestre (gen–mar)</option><option :value="2">2° trimestre (apr–giu)</option>
+          <option :value="3">3° trimestre (lug–set)</option><option :value="4">4° trimestre (ott–dic)</option>
+        </select>
+        <span v-if="annoOk" class="muto">dal {{ dataIt(per.dal) }} al {{ dataIt(per.al) }}</span>
+        <span v-else class="errore">Anno non valido</span>
+      </template>
+      <template v-else>
+        <label>dal <input v-model="dal" type="date" /></label>
+        <label>al <input v-model="al" type="date" /></label>
+        <span v-if="!intervalloOk" class="errore">La data di fine deve essere dopo quella di inizio</span>
+      </template>
+      <label class="spunta" title="Cerca tra due date qualsiasi invece che per trimestre"><input v-model="libero" type="checkbox" /> Personalizza intervallo</label>
+      <button class="primario" :disabled="!!occupato || !gm || !puoCercare" @click="cerca">Cerca nella posta</button>
       <span v-if="occupato" class="muto">{{ occupato }}</span>
     </div>
     <p v-if="errore" class="errore">{{ errore }}</p>
+    <p v-if="libero && trimestriIntervallo.length" class="muto">Ogni bolletta trovata va nella cartella del trimestre della sua data<span v-if="trimestriIntervallo.length > 1">: questo intervallo tocca {{ trimestriIntervallo.map(nomeT).join(', ') }}</span>. Sotto ogni PDF vedi dove verrà salvato.</p>
 
     <template v-if="risultato">
       <p v-for="e in risultato.errori" :key="e" class="errore">{{ e }}</p>
       <div class="riquadro">
-        <h2>Riepilogo {{ anno }} – {{ q }}° trimestre</h2>
+        <h2 v-if="risultato.libero">Riepilogo dal {{ dataIt(risultato.periodo.dal) }} al {{ dataIt(risultato.periodo.al) }}</h2>
+        <h2 v-else>Riepilogo {{ risultato.anno }} – {{ risultato.q }}° trimestre</h2>
         <table>
           <thead><tr><th>Fornitore</th><th class="num">Email trovate</th><th class="num">Con PDF</th><th class="num">PDF</th><th>Nota</th></tr></thead>
           <tbody>
             <tr v-for="x in riepilogo" :key="x.fornitore" :class="{ arancio: !x.email }">
               <td>{{ x.fornitore }}</td><td class="num">{{ x.email }}</td><td class="num">{{ x.conPdf }}</td><td class="num">{{ x.pdf }}</td>
-              <td class="muto">{{ !x.email ? 'Nessuna email nel trimestre: controlla l\'indirizzo del fornitore. ' : '' }}{{ x.nota }}</td>
+              <td class="muto">{{ !x.email ? 'Nessuna email nel periodo: controlla l\'indirizzo del fornitore. ' : '' }}{{ x.nota }}</td>
             </tr>
           </tbody>
           <tfoot><tr><th>Totale</th><th class="num">{{ risultato.righe.length }}</th>
@@ -308,7 +343,7 @@ async function scollega() {
                   <div v-if="r.altri.length" class="muto">altri allegati: {{ r.altri.map((a) => a.nome).join(', ') }}</div>
                 </td>
               </tr>
-              <tr v-if="!risultato.righe.length"><td colspan="6" class="muto">Nessuna email dei fornitori attivi in questo trimestre.</td></tr>
+              <tr v-if="!risultato.righe.length"><td colspan="6" class="muto">Nessuna email dei fornitori attivi in questo periodo.</td></tr>
             </tbody>
           </table>
         </div>

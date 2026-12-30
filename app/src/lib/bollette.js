@@ -89,10 +89,38 @@ export async function collegaGmail(client_id, client_secret) {
  * Cerca le bollette del trimestre per tutti i fornitori attivi.
  * Restituisce { periodo, righe: [{ fornitore, nota, id, data, mittente, oggetto, anteprima, pdf: [...], altri: [...] }], errori }.
  */
+/** Intervallo libero (date AAAA-MM-GG comprese). */
+export function periodoLibero(dal, al) {
+  const d = new Date(al + 'T12:00:00Z')
+  d.setUTCDate(d.getUTCDate() + 1)
+  return { dal, al, dopo: d.toISOString().slice(0, 10) }
+}
+
+/** Trimestre di una data AAAA-MM-GG. */
+export function trimestreDi(data) {
+  return { anno: Number(data.slice(0, 4)), q: Math.floor((Number(data.slice(5, 7)) - 1) / 3) + 1 }
+}
+
+/** Trimestri toccati da un periodo, in ordine. */
+export function trimestriDel(p) {
+  const out = []
+  let { anno, q } = trimestreDi(p.dal)
+  const fine = trimestreDi(p.al)
+  while (anno < fine.anno || (anno === fine.anno && q <= fine.q)) {
+    out.push({ anno, q })
+    if (++q > 4) { q = 1; anno++ }
+    if (out.length > 200) break
+  }
+  return out
+}
+
+/** Cerca per trimestre (anno, q) oppure per periodo libero (anno = { dal, al, dopo }, q = null). */
 export async function cercaBollette(anno, q, avanzamento = () => {}) {
   const c = await credenzialiGmail()
   if (!c?.refresh_token) throw new Error('Collega prima la casella di posta (riquadro qui sotto).')
-  const p = periodo(anno, q)
+  const libero = typeof anno === 'object'
+  const p = libero ? anno : periodo(anno, q)
+  if (libero) { anno = null; q = null }
   const visti = new Set()
   const righe = []
   const errori = []
@@ -113,7 +141,7 @@ export async function cercaBollette(anno, q, avanzamento = () => {}) {
     }
   }
   righe.sort((a, b) => a.fornitore.localeCompare(b.fornitore) || a.data.localeCompare(b.data))
-  return { periodo: p, anno, q, righe, errori }
+  return { periodo: p, anno, q, libero, trimestri: trimestriDel(p), righe, errori }
 }
 
 export const pulisci = (s) => String(s).replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -122,7 +150,8 @@ export const pulisci = (s) => String(s).replace(/[\\/:*?"<>|\r\n]+/g, ' ').repla
 /** Percorso in cui va salvato ciascun PDF di una riga: <cartella>/<anno>-T<q>/<cartella fornitore>/<data> - <nome>.pdf */
 export function percorsiPdf(risultato, r, cartella) {
   const sep = cartella.includes('\\') ? '\\' : '/'
-  const dir = [cartella.replace(/[\\/]+$/, ''), `${risultato.anno}-T${risultato.q}`, cartellaFornitore(fornitorePerNome(r.fornitore) || { nome: r.fornitore })].join(sep)
+  const t = risultato.libero ? trimestreDi(r.data) : risultato
+  const dir = [cartella.replace(/[\\/]+$/, ''), `${t.anno}-T${t.q}`, cartellaFornitore(fornitorePerNome(r.fornitore) || { nome: r.fornitore })].join(sep)
   const usati = new Set()
   return r.pdf.map((a) => {
     let nome = `${r.data} - ${pulisci(a.nome)}`
@@ -146,7 +175,9 @@ export async function salvaPdf(risultato, scelte, cartella, giaSalvati = new Set
       voci.push({ message_id: r.id, attachment_id: a.attachment_id, percorso: percorsi[i] })
     })
   }
-  const dir = cartellaTrimestre(cartella, risultato.anno, risultato.q)
+  const dir = risultato.libero
+    ? risultato.trimestri.map((t) => `${t.anno}-T${t.q}`).join(', ')
+    : cartellaTrimestre(cartella, risultato.anno, risultato.q)
   if (!voci.length) return { n: 0, cartella: dir }
   const n = await invoke('gmail_salva', { credenziali: c, voci })
   return { n, cartella: dir }
