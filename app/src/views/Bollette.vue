@@ -1,11 +1,12 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import BottoneExcel from '../components/BottoneExcel.vue'
 import { desktop, apriLink } from '../lib/piattaforma.js'
 import { dataIt } from '../lib/costanti.js'
 import {
   fornitori, salvaFornitori, FORNITORI_PREDEFINITI, periodo, cercaBollette, salvaPdf, credenzialiGmail,
-  salvaCredenzialiGmail, collegaGmail, apriPdf, scegliCartella, cartellaBollette, salvaCartellaBollette,
+  salvaCredenzialiGmail, collegaGmail, apriPdf,
+  vociManuali, salvaVociManuali, aggiungiDocumenti, elencaTrimestre, apriPercorso, cartellaTrimestre, scegliCartella, cartellaBollette, salvaCartellaBollette,
 } from '../lib/bollette.js'
 
 // trimestre proposto: quello in corso
@@ -55,7 +56,7 @@ function alterna(id) {
 const mittente = (m) => m.replace(/<.*>/, '').replace(/"/g, '').trim() || m
 const kb = (b) => (b ? Math.max(1, Math.round(b / 1024)) + ' KB' : '')
 
-async function apri(r, a) {
+async function apriAllegato(r, a) {
   try { await apriPdf(r, a) } catch (e) { msgSalva.value = 'Errore: ' + (e?.message || e) }
 }
 
@@ -64,8 +65,51 @@ const cartella = ref(cartellaBollette())
 const msgSalva = ref('')
 async function cambiaCartella() {
   const c = await scegliCartella(cartella.value)
-  if (c) { cartella.value = c; await salvaCartellaBollette(c) }
+  if (c) { cartella.value = c; await salvaCartellaBollette(c); await aggiornaCartella() }
 }
+
+// --- cartella del trimestre: PDF dalla posta + documenti aggiunti a mano
+const contenuto = ref([])
+const msgCart = ref('')
+async function aggiornaCartella() {
+  if (!desktop || !cartella.value) { contenuto.value = []; return }
+  try { contenuto.value = await elencaTrimestre(cartella.value, anno.value, q.value) } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
+}
+watch([anno, q], aggiornaCartella)
+const voci = ref(vociManuali())
+const altraVoce = ref('')
+const perVoce = computed(() => {
+  const m = new Map()
+  for (const f of contenuto.value) m.set(f.voce.toLowerCase(), (m.get(f.voce.toLowerCase()) || 0) + 1)
+  return m
+})
+async function aggiungi(voce) {
+  msgCart.value = ''
+  voce = (voce || '').trim()
+  if (!voce) { msgCart.value = 'Scrivi il nome del documento (per esempio "Multa", "Canone RAI").'; return }
+  if (!cartella.value) await cambiaCartella()
+  if (!cartella.value) return
+  try {
+    const copiati = await aggiungiDocumenti(cartella.value, anno.value, q.value, voce)
+    if (!copiati.length) return
+    if (!voci.value.some((v) => v.toLowerCase() === voce.toLowerCase())) {
+      voci.value = [...voci.value, voce]
+      await salvaVociManuali(voci.value)
+    }
+    altraVoce.value = ''
+    msgCart.value = `Aggiunti ${copiati.length} file in "${voce}". Gli originali restano dove sono.`
+    await aggiornaCartella()
+  } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
+}
+async function togliVoce(v) {
+  voci.value = voci.value.filter((x) => x !== v)
+  await salvaVociManuali(voci.value)
+}
+async function apri(percorso) {
+  try { await apriPercorso(percorso, cartella.value) } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
+}
+const apriCartella = () => apri(cartellaTrimestre(cartella.value, anno.value, q.value))
+onMounted(aggiornaCartella)
 async function salva() {
   msgSalva.value = ''
   if (!cartella.value) await cambiaCartella()
@@ -73,6 +117,7 @@ async function salva() {
   occupato.value = 'Scarico dei PDF…'
   try {
     const r = await salvaPdf(risultato.value, risultato.value.righe.filter((x) => scelti.value.has(x.id)), cartella.value)
+    await aggiornaCartella()
     msgSalva.value = r.n ? `Salvati ${r.n} PDF in ${r.cartella}, una cartella per fornitore.` : 'Nessun PDF da salvare.'
   } catch (e) {
     msgSalva.value = 'Errore: ' + (e?.message || e)
@@ -84,6 +129,7 @@ const fogliExcel = () => [
   { nome: 'Riepilogo', righe: riepilogo.value.map((x) => ({ Fornitore: x.fornitore, Email: x.email, 'Email con PDF': x.conPdf, PDF: x.pdf, Nota: x.nota })) },
   { nome: 'Bollette', righe: (risultato.value?.righe || []).map((r) => ({ Fornitore: r.fornitore, Data: r.data, Mittente: r.mittente,
     Oggetto: r.oggetto, PDF: r.pdf.map((a) => a.nome).join(', '), 'Altri allegati': r.altri.map((a) => a.nome).join(', ') })) },
+  { nome: 'Cartella trimestre', righe: contenuto.value.map((f) => ({ Voce: f.voce, File: f.nome, KB: Math.round(f.dimensione / 1024) })) },
 ]
 
 // --- fornitori
@@ -132,7 +178,7 @@ async function scollega() {
   <div class="intestazione">
     <h1>Bollette e utenze</h1>
     <span class="muto">PDF delle bollette arrivate per email, trimestre per trimestre</span>
-    <div v-if="risultato" class="destra"><BottoneExcel :nome="`Bollette ${anno}-T${q}`" :fogli="fogliExcel" /></div>
+    <div v-if="desktop" class="destra"><BottoneExcel :nome="`Bollette ${anno}-T${q}`" :fogli="fogliExcel" /></div>
   </div>
 
   <div v-if="!desktop" class="riquadro">
@@ -191,7 +237,7 @@ async function scollega() {
                 <td :title="r.anteprima">{{ r.oggetto }}</td>
                 <td>
                   <div v-for="a in r.pdf" :key="a.attachment_id">
-                    <a href="#" title="Apri il PDF" @click.prevent="apri(r, a)">📄 {{ a.nome }}</a> <span class="muto">{{ kb(a.dimensione) }}</span>
+                    <a href="#" title="Apri il PDF" @click.prevent="apriAllegato(r, a)">📄 {{ a.nome }}</a> <span class="muto">{{ kb(a.dimensione) }}</span>
                   </div>
                   <span v-if="!r.pdf.length" class="badge">nessun PDF</span>
                   <div v-if="r.altri.length" class="muto">altri allegati: {{ r.altri.map((a) => a.nome).join(', ') }}</div>
@@ -203,6 +249,42 @@ async function scollega() {
         </div>
       </div>
     </template>
+
+    <div class="riquadro">
+      <div class="intestazione" style="margin-bottom:8px">
+        <h2 style="margin:0">Cartella del {{ q }}° trimestre {{ anno }}</h2>
+        <div class="destra">
+          <span class="muto">{{ cartella ? cartellaTrimestre(cartella, anno, q) : 'Cartella da scegliere' }}</span>
+          <button @click="cambiaCartella">{{ cartella ? 'Cambia cartella…' : 'Scegli cartella…' }}</button>
+          <button v-if="cartella && contenuto.length" @click="apriCartella">Apri in Esplora risorse</button>
+        </div>
+      </div>
+      <p class="muto">Qui finiscono i PDF salvati dalla posta e i documenti che non arrivano per email (TARI, SMAT, assicurazioni, bollo…), ognuno nella sua sottocartella. Aggiungendo un documento il file viene copiato: l'originale resta dov'è.</p>
+      <div class="filtri">
+        <span v-for="v in voci" :key="v" class="badge" :class="perVoce.get(v.toLowerCase()) ? 'verde' : ''" style="font-size:13px;padding:4px 8px">
+          {{ perVoce.get(v.toLowerCase()) ? '✓' : '○' }} {{ v }}
+          <a href="#" title="Aggiungi file" @click.prevent="aggiungi(v)">+ aggiungi</a>
+          <a v-if="!perVoce.get(v.toLowerCase())" href="#" class="muto" title="Togli dall'elenco" @click.prevent="togliVoce(v)">✕</a>
+        </span>
+      </div>
+      <div class="filtri">
+        <input v-model="altraVoce" placeholder="Altro documento (es. Canone RAI)" @keyup.enter="aggiungi(altraVoce)" />
+        <button @click="aggiungi(altraVoce)">Aggiungi file…</button>
+      </div>
+      <p v-if="msgCart" :class="msgCart.startsWith('Errore') ? 'errore' : 'muto'">{{ msgCart }}</p>
+      <table v-if="contenuto.length">
+        <thead><tr><th>Voce</th><th>File</th><th class="num">Dimensione</th></tr></thead>
+        <tbody>
+          <tr v-for="f in contenuto" :key="f.percorso">
+            <td>{{ f.voce || '—' }}</td>
+            <td><a href="#" @click.prevent="apri(f.percorso)">{{ f.nome }}</a></td>
+            <td class="num muto">{{ kb(f.dimensione) }}</td>
+          </tr>
+        </tbody>
+        <tfoot><tr><th>Totale</th><th>{{ contenuto.length }} file</th><th></th></tr></tfoot>
+      </table>
+      <p v-else-if="cartella" class="muto">La cartella del trimestre è ancora vuota.</p>
+    </div>
 
     <div class="griglia">
       <div class="riquadro">

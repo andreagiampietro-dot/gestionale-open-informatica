@@ -137,3 +137,31 @@ export async function apriPdf(r, a) {
   const c = await credenzialiGmail()
   await invoke('gmail_apri_pdf', { credenziali: c, messageId: r.id, attachmentId: a.attachment_id, nome: `${r.data} ${r.fornitore} - ${a.nome}` })
 }
+
+// --- documenti aggiunti a mano (TARI, SMAT, assicurazioni, bollo…): finiscono nella stessa cartella del trimestre
+export const VOCI_PREDEFINITE = ['TARI', 'SMAT', 'Assicurazione auto', 'Assicurazione casa', 'Bollo autocarro', 'Nota spese autocarro']
+export function vociManuali() {
+  try {
+    const v = JSON.parse(impostazione('bollette_voci') || 'null')
+    if (Array.isArray(v)) return v
+  } catch { /* si usa l'elenco iniziale */ }
+  return [...VOCI_PREDEFINITE]
+}
+export const salvaVociManuali = (v) => salvaImpostazione('bollette_voci', JSON.stringify([...new Set(v.map((x) => x.trim()).filter(Boolean))]))
+
+export function cartellaTrimestre(cartella, anno, q) {
+  const sep = cartella.includes('\\') ? '\\' : '/'
+  return cartella.replace(/[\\/]+$/, '') + sep + `${anno}-T${q}`
+}
+
+/** Fa scegliere uno o più file dal PC e li copia in <cartella trimestre>/<voce>/. */
+export async function aggiungiDocumenti(cartella, anno, q, voce) {
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const scelti = await open({ multiple: true, directory: false, title: `Documenti da aggiungere: ${voce}` })
+  if (!scelti || (Array.isArray(scelti) && !scelti.length)) return []
+  const base = cartellaTrimestre(cartella, anno, q)
+  const sep = base.includes('\\') ? '\\' : '/'
+  return invoke('copia_file', { sorgenti: Array.isArray(scelti) ? scelti : [scelti], cartella: base + sep + pulisci(voce) })
+}
+export const elencaTrimestre = (cartella, anno, q) => invoke('elenca_cartella', { cartella: cartellaTrimestre(cartella, anno, q) })
+export const apriPercorso = (percorso, cartella) => invoke('apri_percorso', { percorso, radice: cartella })

@@ -161,5 +161,8 @@ Collegamento, da fare una volta sola (serve un account amministratore del domini
 5. Copia **ID client** e **Client secret** nel riquadro "Casella di posta" della pagina Bollette e premi **Collega la casella**.
    Si apre il browser: accedi con la casella openinformatica.it e consenti la lettura.
 
+Nella stessa pagina, **Cartella del trimestre** raccoglie anche i documenti che non arrivano per email (TARI, SMAT,
+assicurazioni, bollo…): "+ aggiungi" copia i file scelti in `<cartella>\<anno>-T<trimestre>\<voce>\`. Le voci sono libere.
+
 Il permesso resta cifrato con la password locale, solo su quel PC (non va sul server). Per revocarlo: pulsante "Scollega"
 oppure https://myaccount.google.com/permissions.
