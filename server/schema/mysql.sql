@@ -303,3 +303,47 @@ CREATE TABLE IF NOT EXISTS acquisti (
   rev          BIGINT UNSIGNED NOT NULL,
   INDEX (rev)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Preventivi preparati nel gestionale (dalla 0.6.0): contenuto modificabile, storico delle revisioni, listino
+ALTER TABLE preventivi ADD COLUMN IF NOT EXISTS revisione INT NULL;
+ALTER TABLE preventivi ADD COLUMN IF NOT EXISTS inviato_il DATE NULL;
+ALTER TABLE preventivi ADD COLUMN IF NOT EXISTS dati MEDIUMTEXT NULL;
+ALTER TABLE preventivi ADD COLUMN IF NOT EXISTS totale_esterno DECIMAL(12,2) NULL;
+
+CREATE TABLE IF NOT EXISTS preventivi_revisioni (
+  id             CHAR(36) PRIMARY KEY,
+  preventivo_id  CHAR(36) NOT NULL,
+  revisione      INT NULL,
+  creato_il      DATE NULL,
+  inviato_il     DATE NULL,
+  totale         DECIMAL(12,2) NULL,
+  dati           MEDIUMTEXT NULL,
+  file           TEXT NULL,
+  updated_at     BIGINT NOT NULL,
+  deleted        TINYINT(1) NOT NULL DEFAULT 0,
+  rev            BIGINT UNSIGNED NOT NULL,
+  INDEX (rev), INDEX (preventivo_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS listino (
+  id             CHAR(36) PRIMARY KEY,
+  fonte          VARCHAR(40) NULL,
+  codice         VARCHAR(80) NULL,
+  titolo         VARCHAR(255) NOT NULL,
+  descrizione    TEXT NULL,
+  attivita       TEXT NULL,
+  tipo           VARCHAR(40) NULL,
+  prezzo         VARCHAR(40) NULL,
+  costo          DECIMAL(12,2) NULL,
+  ricarico       DECIMAL(12,2) NULL,
+  modello        VARCHAR(255) NULL,
+  link           TEXT NULL,
+  nota           TEXT NULL,
+  da_confermare  TINYINT(1) NULL,
+  attivo         TINYINT(1) NULL,
+  ordine         INT NULL,
+  updated_at     BIGINT NOT NULL,
+  deleted        TINYINT(1) NOT NULL DEFAULT 0,
+  rev            BIGINT UNSIGNED NOT NULL,
+  INDEX (rev)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

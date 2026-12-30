@@ -72,7 +72,7 @@ async function adesso(verso) {
   try {
     const v = verso ? await backupSalvaConNome() : await eseguiBackup()
     if (!v) return
-    msg.value = v.esito === 'ok' ? `Backup riuscito e ricontrollato: ${v.dove} (${mb(v.byte)}, ${v.documenti} documenti${v.tolte ? `, tolte ${v.tolte} copie vecchie` : ''}).` : 'Errore: ' + v.errore
+    msg.value = v.esito === 'ok' ? `Backup riuscito e ricontrollato: ${v.dove} (${mb(v.byte)}, ${v.documenti} documenti${v.preventivi ? `, ${v.preventivi} file dei preventivi` : ''}${v.tolte ? `, tolte ${v.tolte} copie vecchie` : ''}).` : 'Errore: ' + v.errore
   } catch (e) { msg.value = 'Errore: ' + (e?.message || e) }
 }
 
@@ -110,7 +110,7 @@ const totaleRighe = (c) => (c ? Object.values(c).reduce((s, x) => s + x, 0) : ''
       <div class="riquadro">
         <h2>Fai un backup adesso</h2>
         <p class="muto">Contiene tutti i dati (le 16 tabelle), le impostazioni e le correzioni, la cassaforte, i collegamenti (Gmail, server, destinazione e programmazione dei backup)
-          e la cartella delle bollette con i documenti dei trimestri. Dopo il salvataggio il file viene riletto e controllato.</p>
+          la cartella delle bollette con i documenti dei trimestri e la cartella dei preventivi (Word, PDF e modelli). Dopo il salvataggio il file viene riletto e controllato.</p>
         <div class="filtri">
           <button class="primario" :disabled="!bk.chiavi || !bk.destinazione || !!bk.inCorso" @click="adesso(false)">Backup nella destinazione</button>
           <button :disabled="!bk.chiavi || !!bk.inCorso" @click="adesso(true)">Backup scegliendo dove salvarlo…</button>
@@ -169,7 +169,7 @@ const totaleRighe = (c) => (c ? Object.values(c).reduce((s, x) => s + x, 0) : ''
             <td>{{ quandoIl(v.il) }}</td><td>{{ v.motivo }}</td>
             <td><span class="badge" :class="v.esito === 'ok' ? 'verde' : 'rosso'">{{ v.esito === 'ok' ? 'riuscito' : 'non riuscito' }}</span>
               <div v-if="v.errore" class="errore">{{ v.errore }}</div></td>
-            <td class="spezza">{{ v.dove }}</td><td class="num">{{ mb(v.byte) }}</td><td class="num">{{ v.documenti ?? '' }}</td>
+            <td class="spezza">{{ v.dove }}</td><td class="num">{{ mb(v.byte) }}</td><td class="num">{{ v.documenti === undefined ? '' : v.documenti + (v.preventivi || 0) }}<span v-if="v.avviso" class="errore" :title="v.avviso"> ⚠</span></td>
             <td class="num" :title="v.conteggi ? Object.entries(v.conteggi).map(([t, n]) => t + ': ' + n).join('\n') : 'gestionale bloccato: righe non contate'">{{ totaleRighe(v.conteggi) }}</td>
           </tr>
         </tbody>

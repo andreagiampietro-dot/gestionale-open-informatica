@@ -359,7 +359,7 @@ export async function elimina(tabella, id) {
     for (const r of righe('fatture_linee')) if (r.fattura_id === id) await salva('fatture_linee', { id: r.id, deleted: 1 })
   }
   if (tabella === 'preventivi') {
-    for (const r of righe('preventivi_linee')) if (r.preventivo_id === id) await salva('preventivi_linee', { id: r.id, deleted: 1 })
+    for (const t of ['preventivi_linee', 'preventivi_revisioni']) for (const r of righe(t)) if (r.preventivo_id === id) await salva(t, { id: r.id, deleted: 1 })
   }
   // eliminare un cliente elimina anche ciò che gli è collegato
   if (tabella === 'clienti') {

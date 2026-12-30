@@ -23,7 +23,8 @@ function ricco(testo, o = {}) {
     return pezzo.split('{pagine}').map((t) => run(t, oo)).join(campo('NUMPAGES', oo))
   }).join('')
 }
-const campo = (nome, o) => `<w:r>${rpr(o)}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rpr(o)}<w:instrText xml:space="preserve"> ${nome} </w:instrText></w:r><w:r>${rpr(o)}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rpr(o)}<w:t>1</w:t></w:r><w:r>${rpr(o)}<w:fldChar w:fldCharType="end"/></w:r>`
+let pagineNote = 1 // valore scritto nel campo NUMPAGES, che Word comunque ricalcola
+const campo = (nome, o) => `<w:r>${rpr(o)}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rpr(o)}<w:instrText xml:space="preserve"> ${nome} </w:instrText></w:r><w:r>${rpr(o)}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rpr(o)}<w:t>${pagineNote}</w:t></w:r><w:r>${rpr(o)}<w:fldChar w:fldCharType="end"/></w:r>`
 function par(contenuto, p = {}) {
   return '<w:p><w:pPr>' + (p.stile ? `<w:pStyle w:val="${p.stile}"/>` : '') + (p.resta ? '<w:keepNext/>' : '') + (p.unito ? '<w:keepLines/>' : '') + (p.nuovaPagina ? '<w:pageBreakBefore/>' : '')
     + (p.elenco ? `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${p.elenco}"/></w:numPr>` : '')
@@ -151,7 +152,7 @@ export function scrivi(p, testo, z = {}) {
   const semplice = (t, rp) => t.split('\n').map((q, i) => (i ? r(rp, '<w:br/>') : '') + q.split('\t').map((w, j) => (j ? r(rp, '<w:tab/>') : '') + (w ? r(rp, `<w:t xml:space="preserve">${x(w)}</w:t>`) : '')).join('')).join('')
   const runs = String(testo).split('**').map((pezzo, i) => {
     const rp = i % 2 ? forte : base
-    return pezzo.split('{pagine}').map((t) => semplice(t, rp)).join(r(rp, '<w:fldChar w:fldCharType="begin"/>') + r(rp, '<w:instrText xml:space="preserve"> NUMPAGES </w:instrText>') + r(rp, '<w:fldChar w:fldCharType="separate"/>') + r(rp, '<w:t>1</w:t>') + r(rp, '<w:fldChar w:fldCharType="end"/>'))
+    return pezzo.split('{pagine}').map((t) => semplice(t, rp)).join(r(rp, '<w:fldChar w:fldCharType="begin"/>') + r(rp, '<w:instrText xml:space="preserve"> NUMPAGES </w:instrText>') + r(rp, '<w:fldChar w:fldCharType="separate"/>') + r(rp, `<w:t>${pagineNote}</w:t>`) + r(rp, '<w:fldChar w:fldCharType="end"/>'))
   }).join('')
   const q = `<w:p>${ppr}${runs}</w:p>`
   return z.unito ? unito(q) : q
@@ -254,6 +255,7 @@ function corpoMan(d, p) {
 /** Preventivo per il cliente. `modello` = byte del .docx vuoto dell'azienda. Restituisce i byte del .docx. */
 export function docxPreventivo(p, dati, fonte, modello) {
   const d = perCliente(dati) // da qui in poi i dati interni non esistono
+  pagineNote = p.pagine || 1
   const z = unzipSync(modello)
   let doc = strFromU8(z['word/document.xml'])
   const m = /<!--CORPO-->(?:<!--FIRMA-->[\s\S]*?<!--\/FIRMA-->)?/.exec(doc)

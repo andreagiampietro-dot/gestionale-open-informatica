@@ -1,7 +1,7 @@
 <script setup>
 // Ripristino da un file di backup: al primo avvio su un PC nuovo oppure dalla pagina Backup (sostituisce i dati).
 import { ref } from 'vue'
-import { scegliBackup, leggiBackup, ripristina, scegliCartellaDocumenti, provaDestinazione, scaricaDaDestinazione, nuovaDestinazione, bk } from '../lib/backup.js'
+import { scegliBackup, leggiBackup, ripristina, scegliCartellaDocumenti, scegliCartella, provaDestinazione, scaricaDaDestinazione, nuovaDestinazione, bk } from '../lib/backup.js'
 import { dataIt } from '../lib/costanti.js'
 import DestinazioneBackup from './DestinazioneBackup.vue'
 const props = defineProps({ sostituisce: Boolean })
@@ -10,6 +10,7 @@ const file = ref('')
 const pw = ref('')
 const letto = ref(null)
 const cartella = ref('')
+const cartellaPrev = ref('')
 const msg = ref('')
 const attesa = ref('')
 const dest = ref(null)
@@ -41,6 +42,7 @@ async function apri() {
   try {
     letto.value = await leggiBackup(file.value, pw.value)
     cartella.value = letto.value.riepilogo.cartella
+    cartellaPrev.value = letto.value.riepilogo.cartella_preventivi
   } catch (e) { msg.value = e?.message || String(e) }
   attesa.value = ''
 }
@@ -48,13 +50,17 @@ async function cambiaCartella() {
   const c = await scegliCartellaDocumenti()
   if (c) cartella.value = c
 }
+async function cambiaPrev() {
+  const c = await scegliCartella('Cartella dove rimettere i file dei preventivi')
+  if (c) cartellaPrev.value = c
+}
 async function conferma() {
   if (props.sostituisce && !confirm('Tutti i dati attuali di questo PC verranno sostituiti con quelli del backup. Continuare?')) return
   msg.value = ''
   attesa.value = 'Ripristino in corso…'
   try {
-    const r = await ripristina(file.value, pw.value, letto.value, letto.value.documenti ? cartella.value : '')
-    emit('fatto', `Ripristino completato${r.documenti ? `, ${r.documenti} documenti in ${cartella.value}` : ''}. La password locale ora è quella del backup.`)
+    const r = await ripristina(file.value, pw.value, letto.value, letto.value.documenti ? cartella.value : '', letto.value.preventivi ? cartellaPrev.value : '')
+    emit('fatto', `Ripristino completato${r.documenti ? `, ${r.documenti} documenti in ${cartella.value}` : ''}${r.preventivi ? `, ${r.preventivi} file dei preventivi in ${cartellaPrev.value}` : ''}. La password locale ora è quella del backup.`)
   } catch (e) { msg.value = 'Errore: ' + (e?.message || e) }
   attesa.value = ''
 }
@@ -87,17 +93,21 @@ const mb = (b) => Math.round(b / 1048576 * 10) / 10 + ' MB'
     <template v-if="letto">
       <p>Backup del {{ dataIt(letto.riepilogo.creato_il?.slice(0, 10)) }} di {{ letto.riepilogo.nome }}:
         {{ letto.riepilogo.clienti }} clienti, {{ letto.riepilogo.fatture }} fatture, {{ letto.riepilogo.commesse }} commesse,
-        {{ letto.riepilogo.credenziali }} credenziali in cassaforte, {{ letto.documenti }} documenti.</p>
+        {{ letto.riepilogo.credenziali }} credenziali in cassaforte, {{ letto.riepilogo.n_preventivi }} preventivi, {{ letto.documenti }} documenti, {{ letto.preventivi }} file dei preventivi.</p>
       <div v-if="letto.documenti" class="filtri">
         <span>Cartella per i documenti:</span> <b>{{ cartella || 'da scegliere' }}</b>
         <button type="button" @click="cambiaCartella">Scegli…</button>
+      </div>
+      <div v-if="letto.preventivi" class="filtri">
+        <span>Cartella per i file dei preventivi:</span> <b>{{ cartellaPrev || 'da scegliere' }}</b>
+        <button type="button" @click="cambiaPrev">Scegli…</button>
       </div>
       <p class="muto">La cassaforte si apre con la sua frase segreta, come prima.
         {{ letto.riepilogo.gmail ? 'Il collegamento a Gmail viene ripristinato; se non funziona basta premere "Ricollega".' : '' }}
         {{ letto.riepilogo.destinazione ? 'Vengono ripristinate anche la destinazione e la programmazione dei backup.' : '' }}</p>
       <div class="azioni">
         <button type="button" @click="letto = null; pw = ''">Annulla</button>
-        <button type="button" class="primario" :disabled="!!attesa || (letto.documenti && !cartella)" @click="conferma">
+        <button type="button" class="primario" :disabled="!!attesa || (letto.documenti && !cartella) || (letto.preventivi && !cartellaPrev)" @click="conferma">
           {{ sostituisce ? 'Sostituisci i dati con il backup' : 'Ripristina' }}</button>
       </div>
     </template>

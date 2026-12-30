@@ -25,7 +25,10 @@ final class Sync
         'commesse' => ['cliente_id', 'fonte', 'id_esterno', 'numero', 'data', 'titolo', 'descrizione', 'tipo', 'stato',
             'importo_annuo', 'data_rinnovo', 'data_consegna', 'data_chiusura', 'ultima_fattura', 'note'],
         'preventivi' => ['cliente_id', 'fonte', 'id_esterno', 'numero', 'data', 'data_scadenza', 'descrizione', 'stato',
-            'accettato_il', 'fatturato', 'totale', 'note'],
+            'accettato_il', 'fatturato', 'totale', 'note', 'revisione', 'inviato_il', 'dati', 'totale_esterno'],
+        'preventivi_revisioni' => ['preventivo_id', 'revisione', 'creato_il', 'inviato_il', 'totale', 'dati', 'file'],
+        'listino' => ['fonte', 'codice', 'titolo', 'descrizione', 'attivita', 'tipo', 'prezzo', 'costo', 'ricarico', 'modello', 'link',
+            'nota', 'da_confermare', 'attivo', 'ordine'],
         'preventivi_linee' => ['preventivo_id', 'ordine', 'titolo', 'descrizione', 'quantita', 'totale'],
         'fatture' => ['cliente_id', 'fonte', 'id_esterno', 'numero', 'data', 'imponibile', 'totale', 'pagata', 'da_pagare',
             'commessa_id', 'preventivo_id'],
@@ -40,14 +43,17 @@ final class Sync
         'fatturato' => ['cliente_id', 'anno', 'fonte'],
         'credenziali' => ['dati'], 'impostazioni' => ['chiave'],
         'commesse' => ['cliente_id'], 'preventivi' => ['cliente_id'], 'preventivi_linee' => ['preventivo_id'],
+        'preventivi_revisioni' => ['preventivo_id'], 'listino' => ['titolo'],
         'fatture' => ['cliente_id'], 'fatture_linee' => ['fattura_id'],
         'bilancio' => ['anno', 'fonte'], 'acquisti' => ['anno', 'fonte', 'fornitore'],
     ];
     private const NUMERICI = ['postazioni', 'ordine', 'attivo', 'valore_una_tantum', 'canone_mensile', 'anno', 'importo',
         'importo_annuo', 'fatturato', 'totale', 'quantita', 'imponibile', 'pagata', 'da_pagare',
-        'ricavi', 'straordinario', 'acquisti', 'personale_in_acquisti', 'costo_ore', 'ore', 'non_pagato', 'n_fatture'];
+        'ricavi', 'straordinario', 'acquisti', 'personale_in_acquisti', 'costo_ore', 'ore', 'non_pagato', 'n_fatture',
+        'revisione', 'totale_esterno', 'costo', 'ricarico', 'da_confermare'];
     private const DATE = ['data_prossima_azione', 'data_apertura', 'data_scadenza', 'data', 'ultima_fattura',
-        'data_rinnovo', 'data_consegna', 'data_chiusura', 'accettato_il'];
+        'data_rinnovo', 'data_consegna', 'data_chiusura', 'accettato_il',
+        'inviato_il', 'creato_il'];
     public const LIMITE_PULL = 5000;
     public const LIMITE_PUSH = 5000;
 
@@ -201,7 +207,7 @@ final class Sync
     {
         foreach ($r as $k => $v) {
             if (in_array($k, ['valore_una_tantum', 'canone_mensile', 'importo', 'importo_annuo', 'totale', 'quantita', 'imponibile', 'da_pagare',
-                'ricavi', 'straordinario', 'acquisti', 'personale_in_acquisti', 'costo_ore', 'ore', 'non_pagato'], true) && $v !== null) {
+                'ricavi', 'straordinario', 'acquisti', 'personale_in_acquisti', 'costo_ore', 'ore', 'non_pagato', 'totale_esterno', 'costo', 'ricarico'], true) && $v !== null) {
                 $r[$k] = (float)$v;
             }
         }

@@ -5,13 +5,14 @@
 import { righe, salvaMolte, sincronizza, salvaImpostazione, idStabile as idStabileBase } from './dati.js'
 import { oggi } from './costanti.js'
 import { ricorrenze } from './ricorrenze.js'
+import { creaRicerca, codici, unisciCodici } from './clienti-unione.js'
+import { indiceLocali, trovaLocale, aggiornaLocale } from './preventivi/collega.js'
 
 const FONTE = 'Open Informatica'
 const t = (v) => (v === null || v === undefined || String(v).trim() === '' ? null : String(v).trim())
 const n = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
-const piva = (v) => String(v || '').toUpperCase().replace(/^IT/, '').replace(/\W/g, '')
 const tondo = (v) => Math.round(v * 100) / 100
-const idStabile = (tabella, idm) => idStabileBase('easyfatt', tabella, idm)
+const idStabile = (tabella, ...idm) => idStabileBase('easyfatt', tabella, ...idm)
 const primaRiga = (s) => (t(s) || '').split(/\r?\n/).map((x) => x.trim()).find(Boolean) || null
 
 // stesse categorie usate per i dati Man Evotech
@@ -35,8 +36,8 @@ function indice(tabella) {
   return m
 }
 
-/** dati: { anagrafiche, documenti, righe } come li restituisce l'app Windows. */
-export async function analizzaEasyfatt(dati) {
+/** dati: { anagrafiche, documenti, righe } come li restituisce l'app Windows. scelte: { IDAnagr: 'altro' | id cliente } per i casi dubbi. */
+export async function analizzaEasyfatt(dati, scelte = {}) {
   if (!dati?.anagrafiche || !dati?.documenti) throw new Error('Il file non sembra un archivio Easyfatt.')
   await sincronizza().catch(() => {})
 
@@ -47,14 +48,8 @@ export async function analizzaEasyfatt(dati) {
   const conVendite = new Set(documenti.filter((d) => 'INQC'.includes(d.TipoDoc)).map((d) => d.IDAnagr))
 
   // --- clienti: collegamento per codice Open (CodAnagr), poi partita IVA, poi nome
-  const perCod = new Map()
-  const perPiva = new Map()
-  const perNome = new Map()
-  for (const c of righe('clienti')) {
-    if (c.cod_open) perCod.set(String(c.cod_open).trim(), c)
-    if (c.piva) perPiva.set(piva(c.piva), c)
-    perNome.set(c.ragione_sociale.trim().toLowerCase(), c)
-  }
+  const ricerca = creaRicerca(righe('clienti'), 'cod_open')
+  const dubbi = []
   const clienteDa = new Map() // IDAnagr -> id gestionale
   const nuoviClienti = []
   const aggiornati = new Map() // id -> cliente aggiornato (più anagrafiche Easyfatt possono puntare allo stesso cliente)
@@ -63,7 +58,13 @@ export async function analizzaEasyfatt(dati) {
     if (!a.Cliente && !conVendite.has(a.IDAnagr)) continue
     const nome = t(a.Nome) || `Cliente Easyfatt ${a.CodAnagr || a.IDAnagr}`
     const cod = t(a.CodAnagr)
-    const c = (cod && perCod.get(cod)) || (piva(a.PartitaIva) && perPiva.get(piva(a.PartitaIva))) || perNome.get(nome.toLowerCase())
+    const esito = ricerca.trova({ codice: cod, piva: a.PartitaIva, cf: a.CodiceFiscale, nome })
+    let c = esito.sicuro
+    if (!c && esito.dubbi) {
+      const k = String(a.IDAnagr)
+      dubbi.push({ chiave: k, nome, piva: t(a.PartitaIva) || t(a.CodiceFiscale), citta: t(a.Citta), candidati: esito.dubbi })
+      c = esito.dubbi.find((x) => x.id === scelte[k])
+    }
     const ultima = ultimaPer.get(a.IDAnagr) || null
     const telefono = t(a.Tel) || t(a.Cell)
     if (c) {
@@ -72,7 +73,7 @@ export async function analizzaEasyfatt(dati) {
       const agg = aggiornati.get(c.id) || { ...c }
       let cambiato = false
       const metti = (campo, valore) => { if (valore && !agg[campo]) { agg[campo] = valore; cambiato = true } }
-      metti('cod_open', cod)
+      if (cod && !codici(agg.cod_open).includes(cod)) { agg.cod_open = unisciCodici(agg.cod_open, cod); cambiato = true }
       metti('piva', t(a.PartitaIva) || t(a.CodiceFiscale))
       metti('indirizzo', t(a.Indirizzo))
       metti('cap', t(a.Cap))
@@ -93,7 +94,7 @@ export async function analizzaEasyfatt(dati) {
         telefono, referente: t(a.Referente), tipo: 'Azienda', ultima_fattura: ultima,
         stato: ultima ? (ultima >= unAnnoFa ? 'Attivo' : 'Dormiente') : 'Da verificare' }
       nuoviClienti.push(nuovo)
-      perNome.set(nome.toLowerCase(), nuovo)
+      ricerca.aggiungi(nuovo)
     }
   }
 
@@ -140,6 +141,8 @@ export async function analizzaEasyfatt(dati) {
   const prevEsist = indice('preventivi')
   const preventivi = []
   const lineePrev = []
+  const locali = indiceLocali(FONTE)
+  const scrittiQui = new Set() // il contenuto preparato nel gestionale non si tocca
   for (const d of documenti.filter((x) => x.TipoDoc === 'Q' || x.TipoDoc === 'C')) {
     const cliente_id = clienteDa.get(d.IDAnagr)
     if (!cliente_id) continue
@@ -152,12 +155,21 @@ export async function analizzaEasyfatt(dati) {
       descrizione: primaRiga(linee[0]?.Desc)?.slice(0, 250) || (ordine ? 'Ordine cliente' : 'Preventivo'),
       stato: ordine ? (d.StatoOrdine === 'Concl' ? 'Fatturato' : 'Accettato') : prima?.stato || 'Trasmesso',
       fatturato: ordine && d.StatoOrdine === 'Concl' ? 1 : 0, totale: n(d.TotNetto) }
+    // Danea numera i preventivi per conto suo: lo stesso numero vale solo se anche l'importo è lo stesso
+    const stesso = ordine ? null : trovaLocale(locali, cliente_id, d.NumDoc, d.Data)
+    const mio = prima?.dati ? prima : stesso && Math.abs((Number(stesso.totale) || 0) - (p.totale || 0)) < 1 ? stesso : null
+    if (mio) {
+      scrittiQui.add(mio.id)
+      preventivi.push(aggiornaLocale(mio, p))
+      if (prima && prima.id !== mio.id) preventivi.push({ ...prima, deleted: 1 })
+      continue
+    }
     preventivi.push(p)
     linee.forEach((r, i) => lineePrev.push({ preventivo_id: p.id, ordine: i + 1, titolo: primaRiga(r.Desc)?.slice(0, 250) || null,
       descrizione: t(r.Desc), quantita: n(r.Qta), totale: n(r.ImportoNettoRiga) }))
   }
   const idPrev = new Set(preventivi.map((p) => p.id))
-  const lineePrevVecchie = righe('preventivi_linee').filter((l) => idPrev.has(l.preventivo_id))
+  const lineePrevVecchie = righe('preventivi_linee').filter((l) => idPrev.has(l.preventivo_id) && !scrittiQui.has(l.preventivo_id))
 
   // --- bilancio per anno e acquisti per fornitore
   const anni = {}
@@ -203,8 +215,12 @@ export async function analizzaEasyfatt(dati) {
     fatturato.push({ id: await idStabile('fatturato', cliente_id, a), cliente_id, anno: Number(a), fonte: FONTE, importo: tondo(importo) })
   }
 
+  // una sola riga per cliente, anno e azienda (dopo l'unione di due schede, o con i dati delle vecchie versioni, potevano essere due)
+  const nuovoFatt = new Map(fatturato.map((f) => [`${f.cliente_id}|${f.anno}`, f.id]))
+  const fatturatoSuperato = righe('fatturato').filter((f) => f.fonte === FONTE && nuovoFatt.has(`${f.cliente_id}|${f.anno}`) && nuovoFatt.get(`${f.cliente_id}|${f.anno}`) !== f.id)
+
   const date = vendite.map((d) => d.Data).sort()
-  return { nuoviClienti, clientiAggiornati, fatture, lineeFatt, preventivi, lineePrev, lineePrevVecchie, bilancio, acquisti, fatturato,
+  return { dati, scelte, dubbi, fatturatoSuperato, preventiviCollegati: scrittiQui.size, nuoviClienti, clientiAggiornati, fatture, lineeFatt, preventivi, lineePrev, lineePrevVecchie, bilancio, acquisti, fatturato,
     senzaCliente, dal: date[0], al: date[date.length - 1] || oggi(),
     ricavi: tondo(vendite.reduce((s, d) => s + (n(d.TotNetto) || 0), 0)),
     fornitori: new Set([...perFornitore.values()].map((x) => x.fornitore)).size }
@@ -219,7 +235,7 @@ export async function importaEasyfatt(a) {
   await salvaMolte('preventivi_linee', a.lineePrev)
   await salvaMolte('bilancio', a.bilancio)
   await salvaMolte('acquisti', a.acquisti)
-  await salvaMolte('fatturato', a.fatturato)
+  await salvaMolte('fatturato', [...a.fatturato, ...a.fatturatoSuperato.map((f) => ({ ...f, deleted: 1 }))])
   // data dell'importazione e dell'ultimo documento: il cruscotto avvisa se è passato più di un mese
   await salvaImpostazione('ultimo_import_easyfatt', JSON.stringify({ il: oggi(), dati_al: a.al }))
   return creaCanoniOpen()

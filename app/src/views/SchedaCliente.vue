@@ -14,6 +14,7 @@ import ModuloScadenza from '../components/ModuloScadenza.vue'
 import ModuloCommessa from '../components/ModuloCommessa.vue'
 import ModuloPreventivo from '../components/ModuloPreventivo.vue'
 import { contaPerCliente } from '../lib/cassaforte.js'
+import UnisciCliente from '../components/UnisciCliente.vue'
 
 const props = defineProps({ id: String })
 const router = useRouter()
@@ -77,6 +78,9 @@ const modCommessa = ref(null)
 const azioneAperta = ref(null)
 const apriAzione = (tabella, r, testo) => { azioneAperta.value = { tabella, id: r.id, cliente_id: props.id, testo, data: r.data_prossima_azione } }
 const modPreventivo = ref(null)
+const unisci = ref(false)
+const nuovoPrev = (servizio) => router.push({ path: '/preventivi/nuovo', query: { cliente: props.id, ...(servizio ? { servizio } : {}) } })
+const apriPrev = (p) => (p.dati ? router.push('/preventivi/' + p.id) : (modPreventivo.value = p))
 const modTrattativa = ref(null)
 const modScadenza = ref(null)
 const nuovaAttivita = ref({ tipo: 'Telefonata', data: oggi(), testo: '' })
@@ -135,7 +139,7 @@ const fogliExcel = () => {
         <option value="">Stato non indicato</option><option v-for="s in STATI_CLIENTE" :key="s">{{ s }}</option>
       </select>
       <router-link :to="{ path: '/cassaforte', query: { cliente: id } }" class="badge">Credenziali: {{ contaPerCliente(id) }}</router-link>
-      <div class="destra"><BottoneExcel :nome="'Scheda ' + c.ragione_sociale" :fogli="fogliExcel" /> <button class="pericolo" @click="eliminaCliente">Elimina cliente</button></div>
+      <div class="destra"><BottoneExcel :nome="'Scheda ' + c.ragione_sociale" :fogli="fogliExcel" /> <button @click="nuovoPrev()">Prepara preventivo</button> <button @click="unisci = true">Unisci a un altro…</button> <button class="pericolo" @click="eliminaCliente">Elimina cliente</button></div>
     </div>
 
     <div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px">
@@ -215,6 +219,7 @@ const fogliExcel = () => {
               <button class="piccolo" title="Su" :disabled="i === 0" @click="sposta(p, -1)">↑</button>
               <button class="piccolo" title="Giù" :disabled="i === proposte.length - 1" @click="sposta(p, 1)">↓</button>
               <button class="piccolo" title="Apri una trattativa" @click="apriTrattativaDa(p)">Trattativa</button>
+              <button class="piccolo" title="Prepara un preventivo già compilato con cliente e servizio" @click="nuovoPrev(p.servizio)">Preventivo</button>
               <button class="piccolo pericolo" title="Togli" @click="elimina('proposte', p.id)">×</button>
             </li>
           </ul>
@@ -265,10 +270,10 @@ const fogliExcel = () => {
         </table>
       </div>
       <div class="riquadro">
-        <div class="intestazione" style="margin-bottom:8px"><h2 style="margin:0">Preventivi</h2><div class="destra"><button class="piccolo" @click="modPreventivo = { cliente_id: id }">Nuovo</button></div></div>
+        <div class="intestazione" style="margin-bottom:8px"><h2 style="margin:0">Preventivi</h2><div class="destra"><button class="piccolo" @click="nuovoPrev()">Nuovo</button></div></div>
         <p v-if="!preventivi.length" class="muto">Nessun preventivo.</p>
         <table v-else>
-          <tr v-for="p in preventivi" :key="p.id" class="cliccabile" @click="modPreventivo = p">
+          <tr v-for="p in preventivi" :key="p.id" class="cliccabile" @click="apriPrev(p)">
             <td>{{ dataIt(p.data) }}</td>
             <td>{{ p.descrizione }}<br /><span class="muto">n. {{ p.numero }} · {{ p.fonte }}</span></td>
             <td><span class="badge">{{ p.stato }}</span></td>
@@ -299,6 +304,7 @@ const fogliExcel = () => {
     <ModuloTrattativa v-if="modTrattativa" :riga="modTrattativa" cliente-fisso @chiudi="modTrattativa = null" />
     <ModuloCommessa v-if="modCommessa" :riga="modCommessa" cliente-fisso @chiudi="modCommessa = null" />
     <ModuloPreventivo v-if="modPreventivo" :riga="modPreventivo" cliente-fisso @chiudi="modPreventivo = null" />
+    <UnisciCliente v-if="unisci" :cliente="c" @chiudi="unisci = false" />
     <ModuloAzioneFatta v-if="azioneAperta" :azione="azioneAperta" @chiudi="azioneAperta = null" />
     <ModuloScadenza v-if="modScadenza" :riga="modScadenza" cliente-fisso @chiudi="modScadenza = null" />
   </template>
