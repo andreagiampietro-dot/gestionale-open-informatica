@@ -7,28 +7,47 @@ import {
   fornitori, salvaFornitori, FORNITORI_PREDEFINITI, periodo, cercaBollette, salvaPdf, credenzialiGmail,
   salvaCredenzialiGmail, collegaGmail, apriPdf,
   vociManuali, salvaVociManuali, aggiungiDocumenti, elencaTrimestre, apriPercorso, cartellaTrimestre, creaZipTrimestre, pulisci,
-  percorsiPdf, trimestreProposto, periodoLibero, trimestriDel, preparaCartelle, rinominaCartellaFornitore, cartellaFornitore, urlAnteprimaAllegato, urlAnteprimaFile, anteprimaPossibile, scegliCartella, cartellaBollette, salvaCartellaBollette,
+  percorsiPdf, trimestreProposto, periodoLibero, trimestriDel, elencaTutti, spostaInTrimestre, zipDaRifare, segnaZipDaRifare, zipRifatto, togliCartelleVuote, impostazioniEmail, salvaImpostazioniEmail, testoEmail, creaBozzaEmail, nomeZip, preparaCartelle, rinominaCartellaFornitore, cartellaFornitore, urlAnteprimaAllegato, urlAnteprimaFile, anteprimaPossibile, scegliCartella, cartellaBollette, salvaCartellaBollette,
 } from '../lib/bollette.js'
 
 // trimestre proposto: quello in corso
 const oggi = new Date()
 // gli anni si calcolano dalla data di oggi: il nuovo anno compare da solo dal 1° gennaio
 const proposto = trimestreProposto(oggi)
+// trimestre cercato nella posta
+const cAnno = ref(proposto.anno)
+const cQ = ref(proposto.q)
+// trimestre di invio ("Salva nel trimestre"): cartella, ZIP e voci mancanti seguono questo; si cambia quando si vuole
 const anno = ref(proposto.anno)
 const q = ref(proposto.q)
 // anno libero: l'elenco propone dal 2015 all'anno prossimo, ma si può scrivere qualsiasi anno
 const anni = Array.from({ length: oggi.getFullYear() + 2 - 2015 }, (_, i) => oggi.getFullYear() + 1 - i)
-const annoOk = computed(() => Number.isInteger(anno.value) && anno.value >= 2000 && anno.value <= 2100)
+const valido = (a) => Number.isInteger(a) && a >= 2000 && a <= 2100
+const annoOk = computed(() => valido(anno.value))
+const cAnnoOk = computed(() => valido(cAnno.value))
+// cambiando il trimestre da cercare, anche quello di invio lo segue (poi si può cambiare a mano)
+watch([cAnno, cQ], () => { if (cAnnoOk.value) { anno.value = cAnno.value; q.value = cQ.value } })
+// elenco dei trimestri tra cui scegliere (sempre compreso quello di invio)
+const trimestriScelta = computed(() => {
+  const a0 = Math.min(oggi.getFullYear() - 3, annoOk.value ? anno.value : 9999)
+  const a1 = Math.max(oggi.getFullYear() + 1, annoOk.value ? anno.value : 0)
+  const out = []
+  for (let a = a1; a >= a0; a--) for (let k = 4; k >= 1; k--) out.push(`${a}-T${k}`)
+  return out
+})
+const daNome = (t) => ({ anno: Number(t.slice(0, 4)), q: Number(t.slice(6)) })
+const tInvio = computed({ get: () => `${anno.value}-T${q.value}`, set: (t) => { const d = daNome(t); anno.value = d.anno; q.value = d.q } })
+const etichettaT = (t) => `${t.slice(6)}° trimestre ${t.slice(0, 4)}`
 // intervallo personalizzato (ricerca nella posta): ogni bolletta va nella cartella del trimestre della sua data
 const libero = ref(false)
 const pq = periodo(proposto.anno, proposto.q)
 const dal = ref(pq.dal)
 const al = ref(pq.al)
 const intervalloOk = computed(() => !!dal.value && !!al.value && dal.value <= al.value)
-const per = computed(() => (libero.value ? (intervalloOk.value ? periodoLibero(dal.value, al.value) : { dal: dal.value, al: al.value }) : periodo(anno.value, q.value)))
+const per = computed(() => (libero.value ? (intervalloOk.value ? periodoLibero(dal.value, al.value) : { dal: dal.value, al: al.value }) : periodo(cAnno.value, cQ.value)))
 const trimestriIntervallo = computed(() => (libero.value && intervalloOk.value ? trimestriDel(per.value) : []))
 const nomeT = (t) => `${t.anno}-T${t.q}`
-const puoCercare = computed(() => (libero.value ? intervalloOk.value : annoOk.value))
+const puoCercare = computed(() => (libero.value ? intervalloOk.value : cAnnoOk.value))
 
 const risultato = ref(null)
 const occupato = ref('')
@@ -41,12 +60,9 @@ async function cerca() {
   occupato.value = 'Ricerca in corso…'
   try {
     const av = (t) => { occupato.value = 'Ricerca: ' + t }
-    const r = libero.value ? await cercaBollette(per.value, null, av) : await cercaBollette(anno.value, q.value, av)
+    const r = libero.value ? await cercaBollette(per.value, null, av) : await cercaBollette(cAnno.value, cQ.value, av)
     risultato.value = r
-    if (cartella.value) {
-      for (const t of r.trimestri) await preparaCartelle(cartella.value, t.anno, t.q).catch(() => {})
-      await aggiornaCartella()
-    }
+    if (cartella.value) await aggiornaCartella()
     scelti.value = new Set(r.righe.filter((x) => x.pdf.length).map((x) => x.id))
   } catch (e) {
     errore.value = e?.message || String(e)
@@ -77,15 +93,56 @@ const kb = (b) => (b ? Math.max(1, Math.round(b / 1024)) + ' KB' : '')
 
 // percorsi già presenti nella cartella del trimestre (per il segno "salvato")
 const norm = (p) => String(p).replaceAll('/', '\\').toLowerCase()
-const contenutoRisultato = ref([])
-async function aggiornaRisultato() {
-  const ts = risultato.value?.libero ? risultato.value.trimestri : []
-  const tutti = []
-  if (cartella.value) for (const t of ts) tutti.push(...(await elencaTrimestre(cartella.value, t.anno, t.q).catch(() => [])))
-  contenutoRisultato.value = tutti
+// tutti i file già salvati, in ogni trimestre
+const tutti = ref([])
+async function aggiornaRisultato() { tutti.value = await elencaTutti(cartella.value).catch(() => []) }
+const giaSalvati = computed(() => new Set([...contenuto.value, ...tutti.value].map((f) => norm(f.percorso))))
+// trimestre di invio per la singola bolletta (resta anche dopo una nuova ricerca)
+const destPdf = ref(new Map())
+const chiave = (r, a) => `${r.id}|${a.attachment_id}`
+const destDi = (r, a) => (destPdf.value.has(chiave(r, a)) ? daNome(destPdf.value.get(chiave(r, a))) : { anno: anno.value, q: q.value })
+const nomeDest = (r, a) => { const t = destDi(r, a); return `${t.anno}-T${t.q}` }
+function cambiaDest(r, a, t) {
+  const m = new Map(destPdf.value)
+  t === tInvio.value ? m.delete(chiave(r, a)) : m.set(chiave(r, a), t)
+  destPdf.value = m
 }
-const giaSalvati = computed(() => new Set([...contenuto.value, ...contenutoRisultato.value].map((f) => norm(f.percorso))))
-const percorsiRiga = (r) => (cartella.value && risultato.value ? percorsiPdf(risultato.value, r, cartella.value) : [])
+const gruppoDest = ref('')
+function applicaGruppo() {
+  if (!gruppoDest.value || !risultato.value) return
+  const m = new Map(destPdf.value)
+  for (const r of risultato.value.righe.filter((x) => scelti.value.has(x.id))) for (const a of r.pdf) gruppoDest.value === tInvio.value ? m.delete(chiave(r, a)) : m.set(chiave(r, a), gruppoDest.value)
+  destPdf.value = m
+  msgSalva.value = `Le bollette selezionate andranno in ${gruppoDest.value}.`
+}
+const percorsiRiga = (r) => (cartella.value && risultato.value ? percorsiPdf(risultato.value, r, cartella.value, destDi) : [])
+// la stessa bolletta salvata in un altro trimestre (stesso nome nella cartella del fornitore)
+function altrove(r, i) {
+  const p = percorsiRiga(r)[i]
+  if (!p) return null
+  const parti = p.split(/[\\/]/)
+  const nome = parti.pop().toLowerCase()
+  const voce = parti.pop().toLowerCase()
+  const t = parti.pop()
+  return tutti.value.find((f) => f.trimestre !== t && f.voce.toLowerCase() === voce && f.nome.toLowerCase() === nome) || null
+}
+async function spostaQui(r, i) {
+  const f = altrove(r, i)
+  if (!f) return
+  const t = destDi(r, r.pdf[i])
+  try {
+    await spostaInTrimestre(cartella.value, f.percorso, t.anno, t.q, f.voce)
+    await dopoCambio([f.trimestre, `${t.anno}-T${t.q}`])
+    msgSalva.value = `Spostato da ${f.trimestre} a ${t.anno}-T${t.q}: ${f.nome}`
+  } catch (e) { msgSalva.value = 'Errore: ' + (e?.message || e) }
+}
+// dopo ogni cambiamento: aggiorna gli elenchi e segna gli ZIP già creati che vanno ricreati
+const daRifare = ref(zipDaRifare())
+async function dopoCambio(trimestri) {
+  daRifare.value = await segnaZipDaRifare(cartella.value, [...new Set(trimestri)]).catch(() => daRifare.value)
+  await togliCartelleVuote(cartella.value).catch(() => 0)
+  await aggiornaCartella()
+}
 const salvato = (r, i) => giaSalvati.value.has(norm(percorsiRiga(r)[i] || ''))
 const relativo = (p) => p.slice(cartella.value.replace(/[\\/]+$/, '').length + 1)
 async function salvaUno(r, a) {
@@ -93,8 +150,8 @@ async function salvaUno(r, a) {
   if (!cartella.value) await cambiaCartella()
   if (!cartella.value) return
   try {
-    const x = await salvaPdf(risultato.value, [r], cartella.value, new Set([...giaSalvati.value].map(norm)), a)
-    await aggiornaCartella()
+    const x = await salvaPdf(risultato.value, [r], cartella.value, new Set([...giaSalvati.value].map(norm)), a, destDi)
+    await dopoCambio(x.trimestri)
     msgSalva.value = x.n ? `Salvato: ${a.nome}` : 'Era già salvato.'
   } catch (e) { msgSalva.value = 'Errore: ' + (e?.message || e) }
 }
@@ -123,9 +180,9 @@ async function cambiaCartella() {
   if (c) {
     cartella.value = c
     await salvaCartellaBollette(c)
-    const n = await preparaCartelle(c, anno.value, q.value).catch(() => 0)
+    await togliCartelleVuote(c).catch(() => 0)
     await aggiornaCartella()
-    msgCart.value = n ? `Create ${n} cartelle in ${cartellaTrimestre(c, anno.value, q.value)} (una per fornitore e per documento).` : ''
+    msgCart.value = 'Le sottocartelle (una per fornitore e per documento) si creano quando c\'è un file da metterci.'
   }
 }
 
@@ -136,8 +193,18 @@ async function aggiornaCartella() {
   if (!desktop || !cartella.value) { contenuto.value = []; return }
   if (annoOk.value) try { contenuto.value = await elencaTrimestre(cartella.value, anno.value, q.value) } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
   await aggiornaRisultato()
+  zipPresente.value = annoOk.value ? await zipEsiste() : ''
 }
-watch([anno, q], async () => { if (!annoOk.value) return; if (cartella.value) await preparaCartelle(cartella.value, anno.value, q.value).catch(() => {}); await aggiornaCartella() })
+const zipPresente = ref('')
+async function zipEsiste() {
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const r = await invoke('elenca_cartella', { cartella: cartella.value })
+    const f = r.find((x) => !x.voce && x.nome.toLowerCase() === nomeZip(tInvio.value).toLowerCase())
+    return f ? f.percorso : ''
+  } catch { return '' }
+}
+watch([anno, q], async () => { if (!annoOk.value) return; await aggiornaCartella() })
 const voci = ref(vociManuali())
 const altraVoce = ref('')
 const perVoce = computed(() => {
@@ -159,8 +226,8 @@ async function aggiungi(voce) {
       await salvaVociManuali(voci.value)
     }
     altraVoce.value = ''
-    msgCart.value = `Aggiunti ${copiati.length} file in "${voce}". Gli originali restano dove sono.`
-    await aggiornaCartella()
+    msgCart.value = `Aggiunti ${copiati.length} file in "${voce}" del ${q.value}° trimestre ${anno.value}. Gli originali restano dove sono.`
+    await dopoCambio([tInvio.value])
   } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
 }
 async function togliVoce(v) {
@@ -179,21 +246,75 @@ async function creaZip() {
   if (mancanti.value.length && !confirm(`Mancano ancora: ${mancanti.value.join(', ')}.\n\nCreare lo stesso il pacchetto?`)) return
   try {
     zip.value = await creaZipTrimestre(cartella.value, anno.value, q.value)
-    msgCart.value = `Pacchetto creato con ${zip.value.n} file: ${zip.value.destinazione}. Allegalo all'email per la commercialista.`
+    daRifare.value = await zipRifatto(tInvio.value)
+    msgCart.value = `Pacchetto creato con ${zip.value.n} file: ${zip.value.destinazione}.`
+    apriEmail()
   } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
 }
 watch([anno, q], () => { zip.value = null })
+// spostare in un altro trimestre i file della cartella (uno o a gruppi)
+const sceltiFile = ref(new Set())
+watch([anno, q], () => { sceltiFile.value = new Set() })
+function alternaFile(p) { const s = new Set(sceltiFile.value); s.has(p) ? s.delete(p) : s.add(p); sceltiFile.value = s }
+const versoFile = ref('')
+async function spostaFiles(files, t) {
+  if (!t || t === tInvio.value || !files.length) return
+  const d = daNome(t)
+  msgCart.value = ''
+  let n = 0
+  try {
+    for (const f of files) { await spostaInTrimestre(cartella.value, f.percorso, d.anno, d.q, f.voce); n++ }
+    msgCart.value = `Spostati ${n} file nel ${d.q}° trimestre ${d.anno}.`
+  } catch (e) { msgCart.value = `Spostati ${n} file, poi errore: ` + (e?.message || e) }
+  sceltiFile.value = new Set()
+  versoFile.value = ''
+  await dopoCambio([tInvio.value, t])
+}
+const spostaScelti = () => spostaFiles(contenuto.value.filter((f) => sceltiFile.value.has(f.percorso)), versoFile.value)
+// email per Daniela
+const em = ref({ ...impostazioniEmail(), righe: '', oggetto: '' })
+const mostraEmail = ref(false)
+const msgEmail = ref('')
+watch([anno, q], () => { mostraEmail.value = false })
+function apriEmail() {
+  rigenera()
+  em.value.oggetto = `Documenti ${q.value}° trimestre ${anno.value} – Open Informatica`
+  msgEmail.value = ''
+  mostraEmail.value = true
+}
+const zipPercorso = computed(() => zip.value?.destinazione || zipPresente.value)
+const testoGenerato = computed(() => testoEmail(em.value, contenuto.value, anno.value, q.value, nomeZip(tInvio.value)))
+// casella modificabile: segue il testo generato finché non la cambi a mano
+const testoFinale = ref('')
+const toccato = ref(false)
+watch(testoGenerato, (t) => { if (!toccato.value) testoFinale.value = t }, { immediate: true })
+function rigenera() { toccato.value = false; testoFinale.value = testoGenerato.value }
+const aggiungiRiga = (t) => { em.value.righe = (em.value.righe ? em.value.righe.replace(/\s+$/, '') + '\n' : '') + t }
+async function bozza() {
+  msgEmail.value = ''
+  try {
+    await salvaImpostazioniEmail(em.value)
+    const p = await creaBozzaEmail(cartella.value, anno.value, q.value, gm.value?.email || '', em.value.a, em.value.oggetto, testoFinale.value, zipPercorso.value)
+    msgEmail.value = `Email aperta in Outlook con lo ZIP già allegato (${p}). Controlla che il mittente sia l'account Open Informatica, poi premi Invia. Se Outlook la apre in sola lettura (succede con alcune versioni), usa "Copia testo" e allega lo ZIP a mano.`
+  } catch (e) { msgEmail.value = 'Errore: ' + (e?.message || e) }
+}
+async function copiaTesto() {
+  try { await navigator.clipboard.writeText(testoFinale.value); msgEmail.value = 'Testo copiato: incollalo in una nuova email e allega lo ZIP a mano.' } catch (e) { msgEmail.value = 'Errore: ' + (e?.message || e) }
+}
+async function ricordaTesto() { await salvaImpostazioniEmail(em.value); msgEmail.value = 'Destinatario, apertura e chiusura ricordati per le prossime volte.' }
 const apriCartella = () => apri(cartellaTrimestre(cartella.value, anno.value, q.value))
-onMounted(aggiornaCartella)
+onMounted(async () => { await togliCartelleVuote(cartella.value).catch(() => 0); await aggiornaCartella() })
 async function salva() {
   msgSalva.value = ''
   if (!cartella.value) await cambiaCartella()
   if (!cartella.value) return
   occupato.value = 'Scarico dei PDF…'
   try {
-    const r = await salvaPdf(risultato.value, risultato.value.righe.filter((x) => scelti.value.has(x.id)), cartella.value, giaSalvati.value)
-    await aggiornaCartella()
-    msgSalva.value = r.n ? `Salvati ${r.n} PDF in ${r.cartella}, una cartella per fornitore${risultato.value.libero ? ' nel trimestre della data di ogni bolletta' : ''}.` : 'Erano già tutti salvati.'
+    const salta = (x, a) => !!altrove(x, x.pdf.indexOf(a))
+    const r = await salvaPdf(risultato.value, risultato.value.righe.filter((x) => scelti.value.has(x.id)), cartella.value, giaSalvati.value, null, destDi, salta)
+    await dopoCambio(r.trimestri)
+    msgSalva.value = (r.n ? `Salvati ${r.n} PDF in ${r.cartella}, una cartella per fornitore.` : 'Nessun PDF nuovo da salvare.') +
+      (r.saltati ? ` ${r.saltati} non salvati perché sono già in un altro trimestre: usa "Sposta qui" se vanno in questo.` : '')
   } catch (e) {
     msgSalva.value = 'Errore: ' + (e?.message || e)
   }
@@ -220,7 +341,7 @@ async function salvaF() {
     const v = prima.get(f.nome)
     if (v && v !== cartellaFornitore(f)) spostati += await rinominaCartellaFornitore(cartella.value, v, cartellaFornitore(f)).catch(() => 0)
   }
-  if (cartella.value) await preparaCartelle(cartella.value, anno.value, q.value).catch(() => {})
+  await togliCartelleVuote(cartella.value).catch(() => 0)
   await aggiornaCartella()
   msgF.value = 'Elenco salvato.' + (spostati ? ` ${spostati} file già salvati spostati nelle cartelle con il nuovo nome.` : '')
   modFornitori.value = false
@@ -271,13 +392,13 @@ async function scollega() {
   <template v-else>
     <div class="filtri">
       <template v-if="!libero">
-        <input v-model.number="anno" type="number" min="2000" max="2100" list="anni-bollette" style="width:96px" title="Scegli dall'elenco o scrivi qualsiasi anno" />
+        <input v-model.number="cAnno" type="number" min="2000" max="2100" list="anni-bollette" style="width:96px" title="Scegli dall'elenco o scrivi qualsiasi anno" />
         <datalist id="anni-bollette"><option v-for="a in anni" :key="a" :value="a" /></datalist>
-        <select v-model.number="q">
+        <select v-model.number="cQ">
           <option :value="1">1° trimestre (gen–mar)</option><option :value="2">2° trimestre (apr–giu)</option>
           <option :value="3">3° trimestre (lug–set)</option><option :value="4">4° trimestre (ott–dic)</option>
         </select>
-        <span v-if="annoOk" class="muto">dal {{ dataIt(per.dal) }} al {{ dataIt(per.al) }}</span>
+        <span v-if="cAnnoOk" class="muto">dal {{ dataIt(per.dal) }} al {{ dataIt(per.al) }}</span>
         <span v-else class="errore">Anno non valido</span>
       </template>
       <template v-else>
@@ -289,8 +410,17 @@ async function scollega() {
       <button class="primario" :disabled="!!occupato || !gm || !puoCercare" @click="cerca">Cerca nella posta</button>
       <span v-if="occupato" class="muto">{{ occupato }}</span>
     </div>
+    <div class="filtri invio">
+      <b>Salva nel trimestre</b>
+      <input v-model.number="anno" type="number" min="2000" max="2100" list="anni-bollette" style="width:96px" title="Trimestre con cui mandi i documenti alla commercialista" />
+      <select v-model.number="q">
+        <option :value="1">1° trimestre</option><option :value="2">2° trimestre</option><option :value="3">3° trimestre</option><option :value="4">4° trimestre</option>
+      </select>
+      <span class="muto">È il trimestre con cui mandi i documenti: vale per tutti i PDF trovati, per i documenti aggiunti a mano e per lo ZIP. Si può cambiare in ogni momento, anche per una sola bolletta, e si può tornare su un trimestre già chiuso per aggiungere una dimenticanza.</span>
+    </div>
     <p v-if="errore" class="errore">{{ errore }}</p>
-    <p v-if="libero && trimestriIntervallo.length" class="muto">Ogni bolletta trovata va nella cartella del trimestre della sua data<span v-if="trimestriIntervallo.length > 1">: questo intervallo tocca {{ trimestriIntervallo.map(nomeT).join(', ') }}</span>. Sotto ogni PDF vedi dove verrà salvato.</p>
+    <p v-if="libero && trimestriIntervallo.length > 1" class="muto">L'intervallo tocca {{ trimestriIntervallo.map(nomeT).join(', ') }}, ma i PDF vanno tutti nel trimestre di invio ({{ tInvio }}), salvo quelli che sposti uno per uno.</p>
+    <p v-if="daRifare.filter((t) => t !== tInvio).length" class="banner arancio">Il pacchetto ZIP di {{ daRifare.filter((t) => t !== tInvio).join(', ') }} era già stato creato e poi sono cambiati dei documenti: ricrealo prima di mandarlo.</p>
 
     <template v-if="risultato">
       <p v-for="e in risultato.errori" :key="e" class="errore">{{ e }}</p>
@@ -316,6 +446,11 @@ async function scollega() {
           <div class="destra">
             <span class="muto">Cartella: {{ cartella || 'da scegliere' }}</span>
             <button @click="cambiaCartella">Cambia cartella…</button>
+            <select v-model="gruppoDest" :disabled="!nScelti" title="Trimestre di invio per le bollette selezionate">
+              <option value="">Selezionate in…</option>
+              <option v-for="t in trimestriScelta" :key="t" :value="t">{{ t }}</option>
+            </select>
+            <button :disabled="!nScelti || !gruppoDest" @click="applicaGruppo">Applica</button>
             <button class="primario" :disabled="!nScelti || !!occupato" @click="salva">Salva {{ nScelti }} PDF</button>
           </div>
         </div>
@@ -335,7 +470,14 @@ async function scollega() {
                     <button type="button" class="icona" title="Anteprima" @click="vediAllegato(r, a)">🔍</button>
                     <a href="#" title="Apri con il programma predefinito" @click.prevent="apriAllegato(r, a)">📄 {{ a.nome }}</a>
                     <span class="muto">{{ kb(a.dimensione) }}</span>
+                    <select class="piccolo" :value="nomeDest(r, a)" title="Trimestre di invio di questa bolletta" @change="cambiaDest(r, a, $event.target.value)">
+                      <option v-for="t in trimestriScelta" :key="t" :value="t">{{ t }}</option>
+                    </select>
                     <span v-if="salvato(r, i)" class="badge verde" :title="percorsiRiga(r)[i]">✓ salvato</span>
+                    <template v-else-if="altrove(r, i)">
+                      <span class="badge arancio" :title="altrove(r, i).percorso">già in {{ altrove(r, i).trimestre }}</span>
+                      <button type="button" class="piccolo" :title="'Sposta da ' + altrove(r, i).trimestre + ' a ' + nomeDest(r, a)" @click="spostaQui(r, i)">Sposta qui</button>
+                    </template>
                     <button v-else type="button" class="piccolo" :title="cartella ? 'Salva in ' + percorsiRiga(r)[i] : 'Scegli prima la cartella'" @click="salvaUno(r, a)">Salva</button>
                     <div v-if="cartella" class="muto percorso">→ {{ relativo(percorsiRiga(r)[i]) }}</div>
                   </div>
@@ -352,7 +494,8 @@ async function scollega() {
 
     <div class="riquadro">
       <div class="intestazione" style="margin-bottom:8px">
-        <h2 style="margin:0">Cartella del {{ q }}° trimestre {{ anno }}</h2>
+        <h2 style="margin:0">Cartella del
+          <select v-model="tInvio" class="titolo-select" title="Cambia trimestre"><option v-for="t in trimestriScelta" :key="t" :value="t">{{ etichettaT(t) }}</option></select></h2>
         <div class="destra">
           <span class="muto">{{ cartella ? cartellaTrimestre(cartella, anno, q) : 'Cartella da scegliere' }}</span>
           <button @click="cambiaCartella">{{ cartella ? 'Cambia cartella…' : 'Scegli cartella…' }}</button>
@@ -360,7 +503,7 @@ async function scollega() {
           <button v-if="cartella && contenuto.length" class="primario" @click="creaZip">Crea pacchetto per la commercialista (ZIP)</button>
         </div>
       </div>
-      <p v-if="cartella" class="muto">Struttura: <b>{{ cartella }}</b> → <b>{{ anno }}-T{{ q }}</b> → una cartella per fornitore (📁 nomi modificabili nell'elenco fornitori) e per documento.</p>
+      <p v-if="cartella" class="muto">Struttura: <b>{{ cartella }}</b> → <b>{{ anno }}-T{{ q }}</b> → una cartella per fornitore (📁 nomi modificabili nell'elenco fornitori) e per documento, creata solo quando c'è un file da metterci.</p>
       <p class="muto">Qui finiscono i PDF salvati dalla posta e i documenti che non arrivano per email (TARI, SMAT, assicurazioni, bollo…), ognuno nella sua sottocartella. Aggiungendo un documento il file viene copiato: l'originale resta dov'è.</p>
       <div class="filtri">
         <span v-for="v in voci" :key="v" class="badge" :class="perVoce.get(v.toLowerCase()) ? 'verde' : ''" style="font-size:13px;padding:4px 8px">
@@ -375,17 +518,56 @@ async function scollega() {
       </div>
       <p v-if="mancanti.length" class="muto">Ancora da raccogliere: <b>{{ mancanti.join(', ') }}</b></p>
       <p v-if="msgCart" :class="msgCart.startsWith('Errore') ? 'errore' : 'muto'">{{ msgCart }}</p>
+      <p v-if="daRifare.includes(tInvio)" class="banner arancio">Lo ZIP di questo trimestre è stato creato prima delle ultime modifiche: ricrealo prima di mandarlo.</p>
+      <div v-if="cartella && zipPercorso && !mostraEmail" class="filtri"><span class="muto">📦 {{ nomeZip(tInvio) }} pronto.</span><button @click="apriEmail">Prepara email per la commercialista</button></div>
+      <div v-if="mostraEmail" class="riquadro email-commercialista">
+        <h3 style="margin-top:0">Email per la commercialista</h3>
+        <p class="banner arancio">In Outlook controlla che il mittente sia l'account <b>Open Informatica</b>{{ gm?.email ? ' (' + gm.email + ')' : '' }} e non quello di Man Evotech. L'email la invii tu, il gestionale non spedisce niente.</p>
+        <div class="campi due">
+          <label>A <input v-model="em.a" type="email" /></label>
+          <label>Oggetto <input v-model="em.oggetto" /></label>
+          <label>Apertura <textarea v-model="em.apertura" rows="2" title="{trimestre} diventa per esempio '4° trimestre 2026'"></textarea></label>
+          <label>Chiusura <textarea v-model="em.chiusura" rows="2"></textarea></label>
+        </div>
+        <label>Righe in più (una per riga: note su beni strumentali, fatture estere, XML mandati a parte…)
+          <textarea v-model="em.righe" rows="3"></textarea></label>
+        <div class="filtri">
+          <button class="piccolo" @click="aggiungiRiga('XML delle fatture emesse del trimestre')">+ XML fatture emesse</button>
+          <button class="piccolo" @click="aggiungiRiga('XML delle fatture ricevute del trimestre')">+ XML fatture ricevute</button>
+          <button class="piccolo" @click="aggiungiRiga('Beni strumentali: ')">+ Beni strumentali</button>
+          <button class="piccolo" @click="aggiungiRiga('Fatture estere: ')">+ Fatture estere</button>
+        </div>
+        <label>Testo dell'email (modificabile) <span v-if="toccato" class="muto">· modificato a mano <a href="#" @click.prevent="rigenera">rigenera dall'elenco</a></span>
+          <textarea v-model="testoFinale" rows="14" style="width:100%;font-family:inherit" @input="toccato = true"></textarea></label>
+        <p class="muto">Gli XML di Danea non sono nello ZIP: se li mandi insieme, aggiungili con i pulsanti qui sopra e allegali in Outlook.</p>
+        <div class="azioni">
+          <span :class="msgEmail.startsWith('Errore') ? 'errore' : 'muto'">{{ msgEmail }}</span>
+          <button @click="ricordaTesto">Ricorda destinatario e testo</button>
+          <button @click="copiaTesto">Copia testo</button>
+          <button class="primario" :disabled="!em.a" @click="bozza">Apri email in Outlook (con ZIP allegato)</button>
+          <button @click="mostraEmail = false">Chiudi</button>
+        </div>
+      </div>
+      <div v-if="contenuto.length" class="filtri">
+        <span class="muto">{{ sceltiFile.size }} file selezionati</span>
+        <select v-model="versoFile" :disabled="!sceltiFile.size"><option value="">Sposta in un altro trimestre…</option>
+          <option v-for="t in trimestriScelta.filter((x) => x !== tInvio)" :key="t" :value="t">{{ etichettaT(t) }}</option></select>
+        <button :disabled="!sceltiFile.size || !versoFile" @click="spostaScelti">Sposta</button>
+      </div>
       <table v-if="contenuto.length">
-        <thead><tr><th>Voce</th><th>File</th><th class="num">Dimensione</th></tr></thead>
+        <thead><tr><th><input type="checkbox" :checked="sceltiFile.size === contenuto.length" @change="sceltiFile = $event.target.checked ? new Set(contenuto.map((f) => f.percorso)) : new Set()" /></th><th>Voce</th><th>File</th><th class="num">Dimensione</th><th>Trimestre</th></tr></thead>
         <tbody>
           <tr v-for="f in contenuto" :key="f.percorso">
+            <td><input type="checkbox" :checked="sceltiFile.has(f.percorso)" @change="alternaFile(f.percorso)" /></td>
             <td>{{ f.voce || '—' }}</td>
             <td class="riga-pdf"><button v-if="anteprimaPossibile(f.nome)" type="button" class="icona" title="Anteprima" @click="vediFile(f)">🔍</button>
               <a href="#" title="Apri con il programma predefinito" @click.prevent="apri(f.percorso)">{{ f.nome }}</a></td>
             <td class="num muto">{{ kb(f.dimensione) }}</td>
+            <td><select class="piccolo" :value="tInvio" title="Sposta questo file in un altro trimestre" @change="spostaFiles([f], $event.target.value)">
+              <option v-for="t in trimestriScelta" :key="t" :value="t">{{ t }}</option></select></td>
           </tr>
         </tbody>
-        <tfoot><tr><th>Totale</th><th>{{ contenuto.length }} file</th><th></th></tr></tfoot>
+        <tfoot><tr><th></th><th>Totale</th><th>{{ contenuto.length }} file</th><th></th><th></th></tr></tfoot>
       </table>
       <p v-else-if="cartella" class="muto">La cartella del trimestre è ancora vuota.</p>
     </div>

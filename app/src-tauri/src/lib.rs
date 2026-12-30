@@ -143,6 +143,115 @@ fn elenca_cartella(cartella: String) -> Result<Vec<FileInCartella>, String> {
     Ok(out)
 }
 
+#[derive(serde::Serialize)]
+struct FileSalvato {
+    trimestre: String,
+    voce: String,
+    nome: String,
+    percorso: String,
+}
+
+/// Tutti i file salvati nelle cartelle <anno>-T<q> della cartella generale (per trovare i doppioni tra trimestri).
+#[tauri::command]
+fn elenca_trimestri(radice: String) -> Result<Vec<FileSalvato>, String> {
+    let r = std::path::Path::new(&radice);
+    let mut out = Vec::new();
+    if !r.is_dir() { return Ok(out); }
+    for t in std::fs::read_dir(r).map_err(|e| e.to_string())?.filter_map(|x| x.ok()).map(|x| x.path()).filter(|p| p.is_dir()) {
+        let nome_t = t.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let b = nome_t.as_bytes();
+        if !(nome_t.len() == 7 && b[..4].iter().all(|c| c.is_ascii_digit()) && &nome_t[4..6] == "-T" && (b'1'..=b'4').contains(&b[6])) { continue; }
+        for f in elenca_cartella(t.to_string_lossy().to_string())? {
+            out.push(FileSalvato { trimestre: nome_t.clone(), voce: f.voce, nome: f.nome, percorso: f.percorso });
+        }
+    }
+    Ok(out)
+}
+
+/// Sposta un file in un'altra cartella (tutto dentro la cartella generale), senza sovrascrivere. Restituisce il nuovo percorso.
+#[tauri::command]
+fn sposta_file(percorso: String, cartella: String, radice: String) -> Result<String, String> {
+    let r = std::fs::canonicalize(&radice).map_err(|e| e.to_string())?;
+    let src = std::fs::canonicalize(&percorso).map_err(|e| e.to_string())?;
+    if !src.starts_with(&r) || !src.is_file() { return Err("Percorso non consentito.".into()); }
+    let dir = std::path::Path::new(&cartella);
+    if dir.components().any(|c| matches!(c, std::path::Component::ParentDir)) { return Err("Cartella non consentita.".into()); }
+    std::fs::create_dir_all(dir).map_err(|e| format!("Impossibile creare la cartella: {e}"))?;
+    let dir = std::fs::canonicalize(dir).map_err(|e| e.to_string())?;
+    if !dir.starts_with(&r) { return Err("Cartella non consentita.".into()); }
+    let nome = src.file_name().ok_or("Nome file non valido")?.to_string_lossy().to_string();
+    let (base_n, est) = match nome.rsplit_once('.') { Some((x, e)) => (x.to_string(), format!(".{e}")), None => (nome.clone(), String::new()) };
+    let mut dest = dir.join(&nome);
+    let mut k = 2;
+    while dest.exists() { dest = dir.join(format!("{base_n} ({k}){est}")); k += 1; }
+    if std::fs::rename(&src, &dest).is_err() {
+        std::fs::copy(&src, &dest).map_err(|e| format!("Impossibile spostare {nome}: {e}"))?;
+        std::fs::remove_file(&src).map_err(|e| format!("Copiato ma non rimosso l'originale: {e}"))?;
+    }
+    Ok(dest.to_string_lossy().to_string())
+}
+
+/// Toglie le sottocartelle vuote create dal gestionale (solo quelle con i nomi di fornitori e voci) e le cartelle
+/// di trimestre rimaste vuote. Una cartella con dentro qualcosa non viene mai toccata (remove_dir rifiuta).
+#[tauri::command]
+fn togli_cartelle_vuote(radice: String, nomi: Vec<String>) -> Result<usize, String> {
+    let r = std::path::Path::new(&radice);
+    let mut n = 0;
+    if !r.is_dir() { return Ok(0); }
+    for t in std::fs::read_dir(r).map_err(|e| e.to_string())?.filter_map(|x| x.ok()).map(|x| x.path()).filter(|p| p.is_dir()) {
+        let nome_t = t.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let b = nome_t.as_bytes();
+        if !(nome_t.len() == 7 && b[..4].iter().all(|c| c.is_ascii_digit()) && &nome_t[4..6] == "-T" && (b'1'..=b'4').contains(&b[6])) { continue; }
+        for v in &nomi {
+            let v = v.trim();
+            if v.is_empty() || v.contains(['/', '\\']) || v == ".." { continue; }
+            let d = t.join(v);
+            if d.is_dir() && std::fs::read_dir(&d).map(|mut x| x.next().is_none()).unwrap_or(false) && std::fs::remove_dir(&d).is_ok() { n += 1; }
+        }
+        if std::fs::read_dir(&t).map(|mut x| x.next().is_none()).unwrap_or(false) { let _ = std::fs::remove_dir(&t); }
+    }
+    Ok(n)
+}
+
+fn b64_righe(dati: &[u8]) -> String {
+    use base64::Engine;
+    let s = base64::engine::general_purpose::STANDARD.encode(dati);
+    s.as_bytes().chunks(76).map(|c| String::from_utf8_lossy(c).to_string()).collect::<Vec<_>>().join("\r\n")
+}
+fn parola_mime(t: &str) -> String {
+    use base64::Engine;
+    if t.is_ascii() { return t.to_string(); }
+    format!("=?UTF-8?B?{}?=", base64::engine::general_purpose::STANDARD.encode(t.as_bytes()))
+}
+
+/// Prepara una bozza di email (.eml, da aprire in Outlook) con destinatario, oggetto, testo e lo ZIP allegato.
+/// Non spedisce niente: la bozza si apre nel programma di posta e la invia Andrea.
+#[tauri::command]
+fn crea_eml(percorso: String, da: String, a: String, oggetto: String, testo: String, allegato: Option<String>) -> Result<String, String> {
+    let confine = format!("----=_Gestionale_{}", chrono::Utc::now().timestamp_millis());
+    let mut m = String::new();
+    // il mittente è quello Open Informatica: Outlook lo usa se l'account è configurato, altrimenti va scelto a mano
+    if !da.trim().is_empty() { m += &format!("From: {}\r\n", da.replace(['\r', '\n'], "")); }
+    m += &format!("To: {}\r\n", a.replace(['\r', '\n'], ""));
+    m += &format!("Subject: {}\r\n", parola_mime(&oggetto.replace(['\r', '\n'], " ")));
+    m += "X-Unsent: 1\r\nMIME-Version: 1.0\r\n";
+    m += &format!("Content-Type: multipart/mixed; boundary=\"{confine}\"\r\n\r\n");
+    m += &format!("--{confine}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n");
+    m += &b64_righe(testo.replace("\r\n", "\n").replace('\n', "\r\n").as_bytes());
+    m += "\r\n";
+    if let Some(z) = allegato.filter(|z| !z.is_empty()) {
+        let dati = std::fs::read(&z).map_err(|e| format!("Impossibile leggere lo ZIP: {e}"))?;
+        let nome = std::path::Path::new(&z).file_name().unwrap_or_default().to_string_lossy().to_string();
+        let n = parola_mime(&nome).replace('"', "");
+        m += &format!("--{confine}\r\nContent-Type: application/zip; name=\"{n}\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"{n}\"\r\n\r\n");
+        m += &b64_righe(&dati);
+        m += "\r\n";
+    }
+    m += &format!("--{confine}--\r\n");
+    std::fs::write(&percorso, m).map_err(|e| format!("Impossibile salvare la bozza: {e}"))?;
+    Ok(percorso)
+}
+
 /// Apre un file o una cartella con il programma predefinito di Windows (solo dentro la cartella delle bollette).
 #[tauri::command]
 fn apri_percorso(app: tauri::AppHandle, percorso: String, radice: String) -> Result<(), String> {
@@ -372,7 +481,29 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica, gmail_anteprima, leggi_file_bollette, crea_cartelle, rinomina_sottocartella])
+        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica, gmail_anteprima, leggi_file_bollette, crea_cartelle, rinomina_sottocartella, elenca_trimestri, sposta_file, togli_cartelle_vuote, crea_eml])
         .run(tauri::generate_context!())
         .expect("errore all'avvio del gestionale");
+}
+
+#[cfg(test)]
+mod prove_bollette {
+    #[test]
+    fn eml_e_cartelle_vuote() {
+        let d = std::env::temp_dir().join("prova_eml");
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("2026-T4").join("TIM")).unwrap();
+        std::fs::create_dir_all(d.join("2026-T4").join("Edison")).unwrap();
+        std::fs::create_dir_all(d.join("2026-T3").join("TIM")).unwrap();
+        std::fs::create_dir_all(d.join("2026-T4").join("Mia")).unwrap();
+        std::fs::write(d.join("2026-T4").join("Edison").join("a.pdf"), b"x").unwrap();
+        let n = super::togli_cartelle_vuote(d.to_string_lossy().into(), vec!["TIM".into(), "Edison".into()]).unwrap();
+        assert_eq!(n, 2);
+        assert!(!d.join("2026-T3").exists() && d.join("2026-T4/Edison/a.pdf").exists() && d.join("2026-T4/Mia").exists());
+        let z = d.join("2026-T4 documenti per la commercialista.zip");
+        std::fs::write(&z, b"PK finto").unwrap();
+        let e = d.join("bozza.eml");
+        super::crea_eml(e.to_string_lossy().into(), "andrea@example.it".into(), "d.ballesio@studioballesio.com".into(), "Documenti 4° trimestre 2026".into(), "Buongiorno,\nallego…".into(), Some(z.to_string_lossy().into())).unwrap();
+        println!("EML {}", e.display());
+    }
 }

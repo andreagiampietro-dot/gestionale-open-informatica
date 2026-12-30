@@ -148,12 +148,13 @@ export const pulisci = (s) => String(s).replace(/[\\/:*?"<>|\r\n]+/g, ' ').repla
 
 /** Salva i PDF delle righe scelte in <cartella>/<anno>-T<q>/<fornitore>/<data> - <nome>.pdf. Restituisce il numero di file. */
 /** Percorso in cui va salvato ciascun PDF di una riga: <cartella>/<anno>-T<q>/<cartella fornitore>/<data> - <nome>.pdf */
-export function percorsiPdf(risultato, r, cartella) {
+export function percorsiPdf(risultato, r, cartella, destDi = null) {
   const sep = cartella.includes('\\') ? '\\' : '/'
-  const t = risultato.libero ? trimestreDi(r.data) : risultato
-  const dir = [cartella.replace(/[\\/]+$/, ''), `${t.anno}-T${t.q}`, cartellaFornitore(fornitorePerNome(r.fornitore) || { nome: r.fornitore })].join(sep)
   const usati = new Set()
   return r.pdf.map((a) => {
+    // trimestre di invio: scelto da Andrea (per la singola bolletta o per tutte), altrimenti quello cercato
+    const t = destDi?.(r, a) || (risultato.libero ? trimestreDi(r.data) : risultato)
+    const dir = [cartella.replace(/[\\/]+$/, ''), `${t.anno}-T${t.q}`, cartellaFornitore(fornitorePerNome(r.fornitore) || { nome: r.fornitore })].join(sep)
     let nome = `${r.data} - ${pulisci(a.nome)}`
     if (!/\.pdf$/i.test(nome)) nome += '.pdf'
     let p = dir + sep + nome
@@ -164,23 +165,26 @@ export function percorsiPdf(risultato, r, cartella) {
 }
 
 /** Salva i PDF scelti (righe intere o un solo allegato). I file già presenti con lo stesso nome non vengono riscaricati. */
-export async function salvaPdf(risultato, scelte, cartella, giaSalvati = new Set(), soloAllegato = null) {
+export async function salvaPdf(risultato, scelte, cartella, giaSalvati = new Set(), soloAllegato = null, destDi = null, salta = () => false) {
   const c = await credenzialiGmail()
   const voci = []
+  const trimestri = new Set()
+  let saltati = 0
   for (const r of scelte) {
-    const percorsi = percorsiPdf(risultato, r, cartella)
+    const percorsi = percorsiPdf(risultato, r, cartella, destDi)
     r.pdf.forEach((a, i) => {
       if (soloAllegato && a !== soloAllegato) return
       if (giaSalvati.has(percorsi[i].toLowerCase())) return
+      if (!soloAllegato && salta(r, a)) { saltati++; return }
       voci.push({ message_id: r.id, attachment_id: a.attachment_id, percorso: percorsi[i] })
+      const sep = cartella.includes('\\') ? '\\' : '/'
+      trimestri.add(percorsi[i].slice(cartella.replace(/[\\/]+$/, '').length + 1).split(sep)[0])
     })
   }
-  const dir = risultato.libero
-    ? risultato.trimestri.map((t) => `${t.anno}-T${t.q}`).join(', ')
-    : cartellaTrimestre(cartella, risultato.anno, risultato.q)
-  if (!voci.length) return { n: 0, cartella: dir }
+  const dir = [...trimestri].sort().join(', ')
+  if (!voci.length) return { n: 0, cartella: dir, trimestri: [], saltati }
   const n = await invoke('gmail_salva', { credenziali: c, voci })
-  return { n, cartella: dir }
+  return { n, cartella: dir, trimestri: [...trimestri], saltati }
 }
 
 /** Crea subito le sottocartelle del trimestre: una per fornitore attivo e una per ogni voce aggiunta a mano. */
@@ -257,4 +261,80 @@ export async function creaZipTrimestre(cartella, anno, q) {
   const destinazione = `${dir} documenti per la commercialista.zip`
   const n = await invoke('zip_cartella', { cartella: dir, destinazione })
   return { n, destinazione }
+}
+
+/** Tutti i file salvati nelle cartelle <anno>-T<q> (per segnalare una bolletta già salvata in un altro trimestre). */
+export const elencaTutti = (cartella) => (cartella ? invoke('elenca_trimestri', { radice: cartella }) : Promise.resolve([]))
+
+/** Sposta un file salvato nella cartella <anno>-T<q>\\<voce> di un altro trimestre. */
+export function spostaInTrimestre(cartella, percorso, anno, q, voce) {
+  const base = cartellaTrimestre(cartella, anno, q)
+  const sep = base.includes('\\') ? '\\' : '/'
+  return invoke('sposta_file', { percorso, cartella: voce ? base + sep + voce : base, radice: cartella })
+}
+
+/** Nome del pacchetto ZIP di un trimestre ("2026-T4 documenti per la commercialista.zip"), accanto alla cartella. */
+export const nomeZip = (t) => `${t} documenti per la commercialista.zip`
+
+/** Trimestri il cui ZIP esiste già ma è stato creato prima di un cambiamento: va ricreato. */
+export function zipDaRifare() {
+  try { return JSON.parse(impostazione('bollette_zip_da_rifare') || '[]') } catch { return [] }
+}
+export async function segnaZipDaRifare(cartella, trimestri) {
+  if (!cartella || !trimestri.length) return zipDaRifare()
+  const radice = await invoke('elenca_cartella', { cartella }).catch(() => [])
+  const esistenti = new Set(radice.filter((f) => !f.voce).map((f) => f.nome.toLowerCase()))
+  const v = new Set(zipDaRifare())
+  for (const t of trimestri) if (esistenti.has(nomeZip(t).toLowerCase())) v.add(t)
+  const out = [...v].sort()
+  await salvaImpostazione('bollette_zip_da_rifare', JSON.stringify(out))
+  return out
+}
+export async function zipRifatto(t) {
+  const out = zipDaRifare().filter((x) => x !== t)
+  await salvaImpostazione('bollette_zip_da_rifare', JSON.stringify(out))
+  return out
+}
+
+/** Toglie le sottocartelle vuote create dal gestionale: nello ZIP e sul PC restano solo quelle con dei file. */
+export function togliCartelleVuote(cartella) {
+  if (!cartella) return Promise.resolve(0)
+  const nomi = [...fornitori().map(cartellaFornitore), ...fornitori().map((f) => pulisci(f.nome)), ...vociManuali().map(pulisci)]
+  return invoke('togli_cartelle_vuote', { radice: cartella, nomi: [...new Set(nomi)] })
+}
+
+// --- email per la commercialista (bozza da aprire nel programma di posta: il gestionale non spedisce niente)
+export const EMAIL_PREDEFINITA = {
+  a: 'd.ballesio@studioballesio.com',
+  apertura: 'Buongiorno Daniela,\nin allegato trovi i documenti del {trimestre}.',
+  chiusura: 'Cordiali saluti\nAndrea Giampietro\nOpen Informatica',
+}
+export function impostazioniEmail() {
+  try { return { ...EMAIL_PREDEFINITA, ...JSON.parse(impostazione('bollette_email') || '{}') } } catch { return { ...EMAIL_PREDEFINITA } }
+}
+export const salvaImpostazioniEmail = (v) => salvaImpostazione('bollette_email', JSON.stringify({ a: v.a, apertura: v.apertura, chiusura: v.chiusura }))
+
+/** Testo dell'email: apertura, elenco dei file per utenza, righe libere, chiusura. Solo quello che c'è davvero nello ZIP. */
+export function testoEmail({ apertura, chiusura, righe }, contenuto, anno, q, nomeFileZip) {
+  const tr = `${q}° trimestre ${anno}`
+  const per = new Map()
+  for (const f of contenuto) { const v = f.voce || 'Altri documenti'; if (!per.has(v)) per.set(v, []); per.get(v).push(f.nome) }
+  const elenco = [...per.entries()].map(([v, nomi]) => `- ${v} (${nomi.length}): ${nomi.join('; ')}`)
+  const extra = String(righe || '').split('\n').map((x) => x.trim()).filter(Boolean).map((x) => (x.startsWith('-') ? x : '- ' + x))
+  return [
+    apertura.replaceAll('{trimestre}', tr),
+    '',
+    `Nel pacchetto allegato (${nomeFileZip}), ${contenuto.length} file:`,
+    ...elenco,
+    ...(extra.length ? ['', 'Inoltre:', ...extra] : []),
+    '',
+    chiusura,
+  ].join('\n')
+}
+export async function creaBozzaEmail(cartella, anno, q, da, a, oggetto, testo, zipPercorso) {
+  const sep = cartella.includes('\\') ? '\\' : '/'
+  const percorso = cartella.replace(/[\\/]+$/, '') + sep + `${anno}-T${q} email per la commercialista.eml`
+  await invoke('crea_eml', { percorso, da, a, oggetto, testo, allegato: zipPercorso || null })
+  await invoke('apri_percorso', { percorso, radice: cartella })
+  return percorso
 }
