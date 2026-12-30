@@ -90,14 +90,16 @@ export async function eseguiBackup({ verso = null, motivo = 'manuale' } = {}) {
   try {
     if (stato.utente) await salvaPiano({}) // aggiorna la cartella documenti attuale
     const conteggi = stato.utente ? Object.fromEntries(Object.keys(COLONNE).map((t) => [t, righe(t).length])) : null
+    const preventivi = (await metaLocale('preventivi_cartella')) || '' // leggibile anche con l'app bloccata
     const info = JSON.stringify({ formato: 2, creato_il: il.toISOString(), nome: (await metaLocale('email')) || '', motivo, conteggi,
-      cartella_documenti: bk.piano.documenti_cartella || '' })
+      cartella_documenti: bk.piano.documenti_cartella || '', cartella_preventivi: preventivi })
     const db = await invoke('backup_percorso_copia')
     await copiaArchivio(db)
-    const r = await invoke('backup_esegui', { chiavi: bk.chiavi, dbCopia: db, documenti: bk.piano.documenti_cartella || null,
+    const r = await invoke('backup_esegui', { chiavi: bk.chiavi, dbCopia: db, documenti: bk.piano.documenti_cartella || null, preventivi: preventivi || null,
       info, nome, copie: Number(bk.piano.copie) || 14, verso })
     if (!verso) bk.destinazione = await invoke('destinazione_leggi').catch(() => bk.destinazione)
-    const voce = { il: il.toISOString(), esito: 'ok', motivo, dove: r.dove, byte: r.byte, documenti: r.documenti, tolte: r.tolte, conteggi }
+    const voce = { il: il.toISOString(), esito: 'ok', motivo, dove: r.dove, byte: r.byte, documenti: r.documenti, preventivi: r.preventivi, tolte: r.tolte, conteggi,
+      ...(r.preventivi_mancanti ? { avviso: `I file dei preventivi non sono nel backup: la cartella ${r.preventivi_mancanti} non è raggiungibile.` } : {}) }
     await registra(voce)
     return voce
   } catch (e) {
@@ -167,6 +169,7 @@ export const avvisoBackup = computed(() => {
   if (!bk.pronto) return null
   const u = bk.storico[0]
   if (u?.esito === 'errore') return { livello: 'rosso', testo: `Ultimo backup non riuscito (${new Date(u.il).toLocaleString('it-IT')}): ${u.errore}` }
+  if (u?.avviso) return { livello: 'rosso', testo: u.avviso }
   if (!bk.chiavi || !bk.piano.attivo) return { livello: 'arancio', testo: 'Backup programmato non attivo.' }
   const ok = bk.storico.find((x) => x.esito === 'ok')
   const limite = (bk.piano.frequenza === 'settimanale' ? 15 : 3) * 86400e3
@@ -201,26 +204,29 @@ export async function leggiBackup(percorso, password) {
   const b = JSON.parse(dati)
   const conta = (t) => (b.tabelle?.[t] || []).filter((x) => !x.deleted).length
   const tutte = Object.fromEntries(Object.keys(COLONNE).map((t) => [t, conta(t)]))
-  return { dati, documenti: a.documenti, formato: a.formato, riepilogo: { creato_il: info.creato_il || b.creato_il, nome: b.utente?.nome,
+  return { dati, documenti: a.documenti, preventivi: a.preventivi || 0, formato: a.formato, riepilogo: { creato_il: info.creato_il || b.creato_il, nome: b.utente?.nome,
     clienti: tutte.clienti, fatture: tutte.fatture, commesse: tutte.commesse, credenziali: tutte.credenziali, tabelle: tutte,
-    server: !!b.account, gmail: !!b.segreti?.gmail, destinazione: json(b.segreti?.backup_destinazione, null),
+    n_preventivi: tutte.preventivi, cartella_preventivi: info.cartella_preventivi || '', server: !!b.account, gmail: !!b.segreti?.gmail, destinazione: json(b.segreti?.backup_destinazione, null),
     cartella: (b.tabelle?.impostazioni || []).find((x) => x.chiave === 'bollette_cartella' && !x.deleted)?.valore || info.cartella_documenti || '' } }
 }
 
 /** Sostituisce i dati del PC con il backup ed estrae i documenti nella cartella scelta. */
-export async function ripristina(percorso, password, letto, cartellaDocumenti) {
+export async function ripristina(percorso, password, letto, cartellaDocumenti, cartellaPreventivi = '') {
+  // prima i file: se la cartella non va bene i dati di questo PC non vengono toccati
+  const estrai = (cartella, preventivi) => invoke('backup_estrai_documenti', { percorso, password, cartella, preventivi })
+  const conPrev = letto.preventivi && cartellaPreventivi
+  const conDoc = letto.documenti && cartellaDocumenti
+  const preventivi = conPrev ? await estrai(cartellaPreventivi, true) : 0
+  const documenti = conDoc ? await estrai(cartellaDocumenti, false) : 0
   await ripristinaBackup(letto.dati, password)
-  let documenti = 0
-  if (letto.documenti && cartellaDocumenti) {
-    documenti = await invoke('backup_estrai_documenti', { percorso, password, cartella: cartellaDocumenti })
-    await salvaImpostazione('bollette_cartella', cartellaDocumenti)
-  }
+  if (conPrev) await scriviMetaLocale('preventivi_cartella', cartellaPreventivi)
+  if (conDoc) await salvaImpostazione('bollette_cartella', cartellaDocumenti)
   // destinazione dei backup: torna nel Gestore credenziali di Windows di questo PC
   const d = json(await segretoLocale('backup_destinazione'), null)
   if (d) await invoke('destinazione_salva', { d }).catch(() => {})
   await caricaBackup()
   if (cartellaDocumenti) await salvaPiano({ documenti_cartella: cartellaDocumenti })
-  return { documenti }
+  return { documenti, preventivi }
 }
 
 export async function scegliCartellaDocumenti() {

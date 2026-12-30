@@ -15,7 +15,11 @@ export const COLONNE = {
   commesse: ['cliente_id', 'fonte', 'id_esterno', 'numero', 'data', 'titolo', 'descrizione', 'tipo', 'stato',
     'importo_annuo', 'data_rinnovo', 'data_consegna', 'data_chiusura', 'ultima_fattura', 'note'],
   preventivi: ['cliente_id', 'fonte', 'id_esterno', 'numero', 'data', 'data_scadenza', 'descrizione', 'stato',
-    'accettato_il', 'fatturato', 'totale', 'note'],
+    'accettato_il', 'fatturato', 'totale', 'note', 'revisione', 'inviato_il', 'dati', 'totale_esterno'],
+  // storico: una riga per ogni revisione, con la copia del contenuto e l'elenco dei file
+  preventivi_revisioni: ['preventivo_id', 'revisione', 'creato_il', 'inviato_il', 'totale', 'dati', 'file'],
+  listino: ['fonte', 'codice', 'titolo', 'descrizione', 'attivita', 'tipo', 'prezzo', 'costo', 'ricarico', 'modello', 'link', 'nota',
+    'da_confermare', 'attivo', 'ordine'],
   preventivi_linee: ['preventivo_id', 'ordine', 'titolo', 'descrizione', 'quantita', 'totale'],
   fatture: ['cliente_id', 'fonte', 'id_esterno', 'numero', 'data', 'imponibile', 'totale', 'pagata', 'da_pagare',
     'commessa_id', 'preventivo_id'],

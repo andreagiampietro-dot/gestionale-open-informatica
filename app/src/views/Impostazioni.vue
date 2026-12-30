@@ -10,6 +10,7 @@ import { desktop, leggiEasyfatt } from '../lib/piattaforma.js'
 import { analizza, importa } from '../lib/importa.js'
 import { analizzaMan, importaMan } from '../lib/importa-man.js'
 import { analizzaEasyfatt, importaEasyfatt } from '../lib/importa-easyfatt.js'
+import DubbiImport from '../components/DubbiImport.vue'
 import { euro, dataIt } from '../lib/costanti.js'
 
 // --- app Windows: password locale e server
@@ -72,18 +73,22 @@ async function confermaImport() {
 // --- importazione Man Evotech
 const anteprimaMan = ref(null)
 const msgMan = ref('')
+const scelteMan = ref({})
+const scelteEf = ref({})
 async function sceltoMan(e) {
   msgMan.value = ''
   anteprimaMan.value = null
   const f = e.target.files[0]
   e.target.value = ''
   if (!f) return
+  scelteMan.value = {}
   try { anteprimaMan.value = await analizzaMan(f) } catch (err) { msgMan.value = 'Errore: ' + err.message }
 }
 async function confermaMan() {
-  const a = anteprimaMan.value
+  let a = anteprimaMan.value
   anteprimaMan.value = null
   msgMan.value = 'Importazione in corso…'
+  if (a.dubbi.length) a = await analizzaMan(a.file, scelteMan.value)
   await importaMan(a)
   msgMan.value = 'Importazione completata. Invio al server…'
   try { await sincronizza(); msgMan.value += ' fatto.' } catch (err) { msgMan.value += ' non riuscito (' + err.message + '): riproverò in automatico.' }
@@ -101,6 +106,7 @@ async function scegliEasyfatt() {
     const letto = await leggiEasyfatt()
     if (letto) {
       msgEf.value = 'Analisi dei dati…'
+      scelteEf.value = {}
       anteprimaEf.value = await analizzaEasyfatt(letto.dati)
       msgEf.value = ''
     }
@@ -111,9 +117,10 @@ async function scegliEasyfatt() {
   }
 }
 async function confermaEasyfatt() {
-  const a = anteprimaEf.value
+  let a = anteprimaEf.value
   anteprimaEf.value = null
   msgEf.value = 'Importazione in corso…'
+  if (a.dubbi.length) a = await analizzaEasyfatt(a.dati, scelteEf.value)
   const canoni = await importaEasyfatt(a)
   msgEf.value = `Importazione completata. Canoni Open Informatica attivi rilevati dalle fatture: ${canoni}.`
   if (!token()) return
@@ -243,7 +250,9 @@ async function cambiaPw() {
         <p>{{ anteprimaMan.commesse.length }} commesse ({{ anteprimaMan.canoni }} canoni), {{ anteprimaMan.preventivi.length }} preventivi con {{ anteprimaMan.lineePrev.length }} righe,
           {{ anteprimaMan.fatture.length }} fatture con {{ anteprimaMan.lineeFatt.length }} righe, bilancio di {{ anteprimaMan.bilancio.length }} anni, {{ anteprimaMan.acquisti.length }} righe di acquisti.
           Clienti nuovi: {{ anteprimaMan.nuoviClienti.length }}<span v-if="anteprimaMan.senzaCliente">, righe senza cliente: {{ anteprimaMan.senzaCliente }}</span>.</p>
-        <button class="primario" @click="confermaMan">Importa</button> <button @click="anteprimaMan = null">Annulla</button>
+        <p v-if="anteprimaMan.preventiviCollegati">{{ anteprimaMan.preventiviCollegati }} preventivi preparati qui sono stati riconosciuti: si aggiorna lo stato, il contenuto non cambia.</p>
+        <DubbiImport :dubbi="anteprimaMan.dubbi" :scelte="scelteMan" />
+        <button class="primario" :disabled="anteprimaMan.dubbi.some((x) => !scelteMan[x.chiave])" @click="confermaMan">Importa</button> <button @click="anteprimaMan = null">Annulla</button>
       </div>
       <p v-if="msgMan">{{ msgMan }}</p>
     </div>
@@ -260,7 +269,8 @@ async function cambiaPw() {
             con {{ anteprimaEf.lineeFatt.length }} righe, {{ anteprimaEf.preventivi.length }} preventivi e ordini, bilancio di {{ anteprimaEf.bilancio.length }} anni,
             acquisti da {{ anteprimaEf.fornitori }} fornitori.
             Clienti nuovi: {{ anteprimaEf.nuoviClienti.length }}, clienti già presenti completati: {{ anteprimaEf.clientiAggiornati.length }}<span v-if="anteprimaEf.senzaCliente">, documenti senza cliente: {{ anteprimaEf.senzaCliente }}</span>.</p>
-          <button class="primario" @click="confermaEasyfatt">Importa</button> <button @click="anteprimaEf = null">Annulla</button>
+          <DubbiImport :dubbi="anteprimaEf.dubbi" :scelte="scelteEf" />
+          <button class="primario" :disabled="anteprimaEf.dubbi.some((x) => !scelteEf[x.chiave])" @click="confermaEasyfatt">Importa</button> <button @click="anteprimaEf = null">Annulla</button>
         </div>
       </template>
       <p v-else class="muto">L'importazione da Easyfatt si fa dall'app Windows, sul PC dove c'è il backup. Se l'app è collegata a questo server, i dati arrivano qui con la sincronizzazione.</p>

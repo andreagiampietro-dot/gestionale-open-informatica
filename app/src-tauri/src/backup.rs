@@ -37,6 +37,7 @@ fn file_di(radice: &Path) -> Result<Vec<PathBuf>, String> {
 #[derive(Serialize)]
 pub struct EsitoBackup {
     pub documenti: usize,
+    pub preventivi: usize,
     pub byte: u64,
 }
 
@@ -77,7 +78,7 @@ pub fn crea(destinazione: &Path, password: &str, dati: &str, documenti: Option<&
         f.sync_all().ok();
     }
     std::fs::rename(&tmp, destinazione).map_err(|e| format!("Impossibile salvare il backup: {e}"))?;
-    Ok(EsitoBackup { documenti: n, byte: std::fs::metadata(destinazione).map(|m| m.len()).unwrap_or(0) })
+    Ok(EsitoBackup { documenti: n, preventivi: 0, byte: std::fs::metadata(destinazione).map(|m| m.len()).unwrap_or(0) })
 }
 
 fn apri(percorso: &Path, password: &str) -> Result<zip::ZipArchive<Cursor<Vec<u8>>>, String> {
@@ -163,11 +164,18 @@ mod prove {
 //    (PBKDF2 + AES-GCM) e viene copiata, sempre protetta, in testa a ogni backup.
 //  - Ogni backup: chiave effimera + ECDH con la pubblica -> HKDF-SHA256 -> AES-256-GCM sull'archivio.
 //  - Archivio: gestionale.db (copia dell'archivio locale, già cifrato riga per riga con la password locale),
-//    documenti/ (cartella bollette) e info.json (riepilogo).
+//    documenti/ (cartella bollette), preventivi/ (Word e PDF dei preventivi, con i modelli e i loghi in _Modelli, dalla 0.6.0) e info.json (riepilogo).
 // Per aprirlo serve la password locale valida quando il backup è stato fatto.
 // =====================================================================================
 use base64::Engine as _;
 use serde::Deserialize;
+
+/// Modelli Word (con loghi, intestazioni e firma) usati per i preventivi: stanno anche dentro l'app, qui per avere tutto nel backup.
+const MODELLI: [(&str, &[u8]); 3] = [
+    ("Modello Open Informatica.docx", include_bytes!("../../src/assets/modelli/open.docx")),
+    ("Modello Man Evotech M10a.docx", include_bytes!("../../src/assets/modelli/man.docx")),
+    ("Modello documenti interni.docx", include_bytes!("../../src/assets/modelli/interno.docx")),
+];
 
 const MAGIA2: &[u8; 8] = b"OIBAK02\n";
 fn b64e(b: &[u8]) -> String { base64::engine::general_purpose::STANDARD.encode(b) }
@@ -225,9 +233,9 @@ struct Testata {
 }
 
 /// Crea un backup formato 2. `db`: copia dell'archivio locale (VACUUM INTO). `info`: JSON di riepilogo.
-pub fn crea_v2(destinazione: &Path, chiavi: &Chiavi, db: &Path, documenti: Option<&Path>, info: &str) -> Result<EsitoBackup, String> {
+pub fn crea_v2(destinazione: &Path, chiavi: &Chiavi, db: &Path, documenti: Option<&Path>, preventivi: Option<&Path>, info: &str) -> Result<EsitoBackup, String> {
     let mut zip_buf = Cursor::new(Vec::new());
-    let mut n = 0;
+    let (mut n, mut n_prev) = (0, 0);
     {
         let mut z = zip::ZipWriter::new(&mut zip_buf);
         let opz = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(true);
@@ -235,12 +243,19 @@ pub fn crea_v2(destinazione: &Path, chiavi: &Chiavi, db: &Path, documenti: Optio
         z.write_all(info.as_bytes()).map_err(|e| e.to_string())?;
         z.start_file("gestionale.db", opz).map_err(|e| e.to_string())?;
         z.write_all(&std::fs::read(db).map_err(|e| format!("Impossibile leggere l'archivio locale: {e}"))?).map_err(|e| e.to_string())?;
-        if let Some(radice) = documenti {
+        for (nome, dati) in MODELLI {
+            z.start_file(format!("preventivi/_Modelli/{nome}"), opz).map_err(|e| e.to_string())?;
+            z.write_all(dati).map_err(|e| e.to_string())?;
+        }
+        for (prefisso, radice) in [("documenti", documenti), ("preventivi", preventivi)] {
+            let Some(radice) = radice else { continue };
             for p in file_di(radice)? {
+                // i modelli rimessi da un ripristino precedente e i file aperti in Word (~$nome.docx) non servono
+                if prefisso == "preventivi" && (p.starts_with(radice.join("_Modelli")) || p.file_name().is_some_and(|f| f.to_string_lossy().starts_with("~$"))) { continue; }
                 let rel = p.strip_prefix(radice).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
-                z.start_file(format!("documenti/{rel}"), opz).map_err(|e| e.to_string())?;
+                z.start_file(format!("{prefisso}/{rel}"), opz).map_err(|e| e.to_string())?;
                 z.write_all(&std::fs::read(&p).map_err(|e| format!("Impossibile leggere {}: {e}", p.display()))?).map_err(|e| e.to_string())?;
-                n += 1;
+                if prefisso == "documenti" { n += 1 } else { n_prev += 1 }
             }
         }
         z.finish().map_err(|e| e.to_string())?;
@@ -265,7 +280,7 @@ pub fn crea_v2(destinazione: &Path, chiavi: &Chiavi, db: &Path, documenti: Optio
         f.sync_all().ok();
     }
     std::fs::rename(&tmp, destinazione).map_err(|e| format!("Impossibile salvare il backup: {e}"))?;
-    Ok(EsitoBackup { documenti: n, byte: std::fs::metadata(destinazione).map(|m| m.len()).unwrap_or(0) })
+    Ok(EsitoBackup { documenti: n, preventivi: n_prev, byte: std::fs::metadata(destinazione).map(|m| m.len()).unwrap_or(0) })
 }
 
 fn testata_v2(b: &[u8]) -> Result<(Testata, usize), String> {
@@ -299,6 +314,8 @@ pub struct Aperto {
     /// formato 1: dati JSON; formato 2: info.json
     pub dati: String,
     pub documenti: usize,
+    /// file dei preventivi, modelli esclusi
+    pub preventivi: usize,
     /// formato 2: percorso della copia dell'archivio estratta per il ripristino
     pub db: Option<String>,
 }
@@ -306,7 +323,9 @@ pub struct Aperto {
 /// Apre il backup: formato 1 restituisce i dati; formato 2 estrae l'archivio in `db_dest` e restituisce il riepilogo.
 pub fn apri_backup(percorso: &Path, password: &str, db_dest: &Path) -> Result<Aperto, String> {
     let (formato, mut z) = apri_qualsiasi(percorso, password)?;
-    let documenti = (0..z.len()).filter(|&i| z.by_index(i).map(|f| f.name().starts_with("documenti/") && !f.is_dir()).unwrap_or(false)).count();
+    let nomi: Vec<String> = z.file_names().filter(|n| !n.ends_with('/')).map(|n| n.to_string()).collect();
+    let documenti = nomi.iter().filter(|n| n.starts_with("documenti/")).count();
+    let preventivi = nomi.iter().filter(|n| n.starts_with("preventivi/") && !n.starts_with("preventivi/_Modelli/")).count();
     let nome = if formato == 1 { "dati.json" } else { "info.json" };
     let mut dati = String::new();
     z.by_name(nome).map_err(|_| "Nel backup mancano i dati.".to_string())?.read_to_string(&mut dati).map_err(|e| e.to_string())?;
@@ -318,7 +337,7 @@ pub fn apri_backup(percorso: &Path, password: &str, db_dest: &Path) -> Result<Ap
         std::fs::write(db_dest, buf).map_err(|e| e.to_string())?;
         db = Some(db_dest.to_string_lossy().to_string());
     }
-    Ok(Aperto { formato, dati, documenti, db })
+    Ok(Aperto { formato, dati, documenti, preventivi, db })
 }
 
 /// Controllo di un backup appena creato, senza password: struttura e testata leggibili, dimensione.
@@ -330,13 +349,13 @@ pub fn controlla_v2(percorso: &Path) -> Result<u64, String> {
     Ok(b.len() as u64)
 }
 
-pub fn estrai_documenti_qualsiasi(percorso: &Path, password: &str, cartella: &Path) -> Result<usize, String> {
+pub fn estrai_documenti_qualsiasi(percorso: &Path, password: &str, cartella: &Path, prefisso: &str) -> Result<usize, String> {
     let (_, mut z) = apri_qualsiasi(percorso, password)?;
     let mut n = 0;
     for i in 0..z.len() {
         let mut f = z.by_index(i).map_err(|e| e.to_string())?;
         let Some(rel) = f.enclosed_name() else { continue };
-        let Ok(rel) = rel.strip_prefix("documenti") else { continue };
+        let Ok(rel) = rel.strip_prefix(prefisso) else { continue };
         if f.is_dir() || rel.as_os_str().is_empty() { continue; }
         let dest = cartella.join(rel);
         if dest.exists() { continue; }
@@ -344,7 +363,7 @@ pub fn estrai_documenti_qualsiasi(percorso: &Path, password: &str, cartella: &Pa
         let mut buf = Vec::new();
         f.read_to_end(&mut buf).map_err(|e| e.to_string())?;
         std::fs::write(&dest, buf).map_err(|e| format!("Impossibile scrivere {}: {e}", dest.display()))?;
-        n += 1;
+        if !rel.starts_with("_Modelli") { n += 1; }
     }
     Ok(n)
 }
@@ -357,23 +376,29 @@ mod prove_v2 {
         let _ = std::fs::remove_dir_all(&t);
         std::fs::create_dir_all(t.join("Bollette/2026-T4/TIM")).unwrap();
         std::fs::write(t.join("Bollette/2026-T4/TIM/f.pdf"), b"pdf").unwrap();
+        let pv = t.join("Preventivi/Rossi/Man Evotech/107-2026 PC");
+        std::fs::create_dir_all(&pv).unwrap();
+        for (f, d) in [("Preventivo 107-2026.docx", b"word"), ("Preventivo 107-2026.pdf", b"pdf1"), ("~$eventivo 107-2026.docx", b"lock")] { std::fs::write(pv.join(f), d).unwrap(); }
         std::fs::write(t.join("locale.db"), b"SQLITE finto").unwrap();
         let k = super::genera_chiavi("Password1").unwrap();
         let f = t.join("b.oibak");
-        let e = super::crea_v2(&f, &k, &t.join("locale.db"), Some(&t.join("Bollette")), r#"{"formato":2}"#).unwrap();
-        assert_eq!(e.documenti, 1);
+        let e = super::crea_v2(&f, &k, &t.join("locale.db"), Some(&t.join("Bollette")), Some(&t.join("Preventivi")), r#"{"formato":2}"#).unwrap();
+        assert_eq!((e.documenti, e.preventivi), (1, 2));
         assert!(super::controlla_v2(&f).is_ok());
         assert!(super::apri_backup(&f, "sbagliata", &t.join("r.db")).is_err());
         let a = super::apri_backup(&f, "Password1", &t.join("r.db")).unwrap();
-        assert_eq!((a.formato, a.documenti, a.dati.as_str()), (2, 1, r#"{"formato":2}"#));
+        assert_eq!((a.formato, a.documenti, a.preventivi, a.dati.as_str()), (2, 1, 2, r#"{"formato":2}"#));
         assert_eq!(std::fs::read(t.join("r.db")).unwrap(), b"SQLITE finto");
         // cambio password: i nuovi backup si aprono con la nuova
         let k2 = super::Chiavi { pubblica: k.pubblica.clone(), privata_protetta: super::riproteggi(&k.privata_protetta, "Password1", "Nuova12345").unwrap() };
         let f2 = t.join("b2.oibak");
-        super::crea_v2(&f2, &k2, &t.join("locale.db"), None, "{}").unwrap();
+        super::crea_v2(&f2, &k2, &t.join("locale.db"), None, None, "{}").unwrap();
         assert!(super::apri_backup(&f2, "Nuova12345", &t.join("r2.db")).is_ok());
         assert!(super::apri_backup(&f, "Password1", &t.join("r3.db")).is_ok());
-        assert_eq!(super::estrai_documenti_qualsiasi(&f, "Password1", &t.join("dest")).unwrap(), 1);
+        assert_eq!(super::estrai_documenti_qualsiasi(&f, "Password1", &t.join("dest"), "documenti").unwrap(), 1);
+        assert_eq!(super::estrai_documenti_qualsiasi(&f, "Password1", &t.join("dp"), "preventivi").unwrap(), 2);
+        assert_eq!(std::fs::read(t.join("dp/Rossi/Man Evotech/107-2026 PC/Preventivo 107-2026.pdf")).unwrap(), b"pdf1");
+        assert!(t.join("dp/_Modelli/Modello Man Evotech M10a.docx").is_file());
         let _ = std::fs::remove_dir_all(&t);
     }
 }

@@ -4,6 +4,8 @@ import { salva, elimina, righe, uuid } from '../lib/dati.js'
 import { STATI_PREVENTIVO, FONTI, oggi, euro } from '../lib/costanti.js'
 import Finestra from './Finestra.vue'
 import SceltaCliente from './SceltaCliente.vue'
+import FilePreventivo from './FilePreventivo.vue'
+import { apriFile } from '../lib/preventivi/archivio.js'
 
 const props = defineProps({ riga: Object, clienteFisso: Boolean })
 const emit = defineEmits(['chiudi'])
@@ -29,6 +31,8 @@ async function conferma() {
   for (const id of tolte) await elimina('preventivi_linee', id)
   emit('chiudi')
 }
+// qui il PDF si guarda col programma predefinito: la finestra è già occupata dal modulo
+function apriAnteprima({ url, rel }) { URL.revokeObjectURL(url); apriFile(rel).catch((e) => { errore.value = String(e?.message || e) }) }
 async function cancella() {
   if (confirm('Eliminare questo preventivo?')) { await elimina('preventivi', r.value.id); emit('chiudi') }
 }
@@ -59,6 +63,7 @@ async function cancella() {
         <button type="button" class="piccolo" style="margin-top:6px" @click="aggiungi">Aggiungi riga</button>
       </div>
       <label class="largo">Note <textarea v-model="r.note"></textarea></label>
+      <div v-if="r.id" style="grid-column:1/-1"><h2 style="margin:8px 0">File</h2><FilePreventivo :p="r" @anteprima="apriAnteprima" /></div>
       <p v-if="errore" class="errore largo">{{ errore }}</p>
       <div class="azioni" style="grid-column:1/-1">
         <button v-if="r.id" type="button" class="pericolo" style="margin-right:auto" @click="cancella">Elimina</button>

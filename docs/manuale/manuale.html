@@ -30,8 +30,8 @@
 
 <div class="copertina">
   <h1>Gestionale Open Informatica</h1>
-  <div class="sotto">Manuale d'uso dell'app Windows<br>installazione, uso quotidiano, bollette per la commercialista, backup e Claude Desktop</div>
-  <div class="ver">Versione dell'app: 0.5.0 · Estensione Claude: 0.5.0 · Aggiornato al 30 dicembre 2026</div>
+  <div class="sotto">Manuale d'uso dell'app Windows<br>installazione, uso quotidiano, preventivi, bollette per la commercialista, backup e Claude Desktop</div>
+  <div class="ver">Versione dell'app: 0.6.1 · Estensione Claude: 0.6.1 · Aggiornato al 30 dicembre 2026</div>
   <ol class="indice" style="margin-top:14mm">
     <li>Cosa serve installare</li>
     <li>Installazione, primo avvio e aggiornamenti</li>
@@ -41,6 +41,7 @@
     <li>Bollette e pacchetto per la commercialista (ogni trimestre)</li>
     <li>Backup e passaggio a un altro PC</li>
     <li>Claude Desktop: installazione e frasi da usare</li>
+    <li>Preventivi</li>
     <li>Password e sicurezza</li>
     <li>Problemi frequenti</li>
   </ol>
@@ -51,8 +52,9 @@
   <tr><th style="width:34%">Cosa</th><th style="width:16%">Serve per</th><th style="width:50%">Dove si trova / note</th></tr>
   <tr><td><b>Gestionale</b> (<code>Gestionale_Open_Informatica_&lt;versione&gt;_setup.exe</code>)</td><td>Tutto</td><td>Cartella <code>Open Informatica Sviluppo\App Windows</code>. Windows 10 o 11. Il motore per leggere i backup Danea è già incluso.</td></tr>
   <tr><td><b>Danea Easyfatt</b> (già installato)</td><td>Fatture, clienti, preventivi di Open Informatica</td><td>Il gestionale legge il file di backup <code>.bef</code>; Easyfatt non viene toccato.</td></tr>
-  <tr><td><b>Outlook classico</b> con l'account Open Informatica</td><td>Email alla commercialista</td><td>Il gestionale apre un messaggio nuovo in Outlook classico. Con il "nuovo Outlook" di Windows non funziona: in quel caso si usa "Copia testo".</td></tr>
+  <tr><td><b>Outlook classico</b> con l'account Open Informatica</td><td>Email alla commercialista e ai clienti</td><td>Il gestionale apre un messaggio nuovo in Outlook classico. Con il "nuovo Outlook" di Windows non funziona: in quel caso si usa "Copia testo".</td></tr>
   <tr><td><b>Casella Google Workspace</b> openinformatica.it + app Google "Gestionale" (già creata)</td><td>Cercare le bollette nella posta</td><td>Accesso in sola lettura. ID client e client secret sono nella console Google Cloud (vedi § 6).</td></tr>
+  <tr><td><b>Microsoft Word</b> (o LibreOffice)</td><td>PDF dei preventivi</td><td>Il gestionale crea il Word da solo; per trasformarlo in PDF usa il Word installato sul PC.</td></tr>
   <tr><td><b>Claude Desktop</b> + estensione <code>Gestionale_Open_Informatica_Claude_&lt;versione&gt;.mcpb</code></td><td>Fare domande a Claude sui dati</td><td>Facoltativo. Vedi § 8.</td></tr>
   <tr><td>NAS, Google Drive per desktop o server FTP/SFTP</td><td>Backup fuori dal PC</td><td>Facoltativo ma consigliato. Vedi § 7.</td></tr>
 </table>
@@ -72,7 +74,7 @@
   <li>Ogni tabella ha <b>Esporta in Excel</b> in alto a destra.</li>
 </ul>
 <h3>Aggiornare</h3>
-<p>Avvia il nuovo <code>setup.exe</code> sopra la versione installata: <b>i dati restano</b>. Non serve disinstallare. Ogni installer ha un numero di versione nuovo: usa sempre quello con il numero più alto.</p>
+<p>Avvia il nuovo <code>setup.exe</code> sopra la versione installata: <b>i dati restano</b>. Non serve disinstallare e si può passare direttamente all'ultima versione saltando quelle in mezzo. Prima di aggiornare conviene fare un backup. Ogni installer ha un numero di versione nuovo: usa sempre quello con il numero più alto.</p>
 
 <h2>3. Le due aziende</h2>
 <p>In alto c'è il selettore <b>Azienda</b>:</p>
@@ -92,7 +94,7 @@
   <tr><td><b>Analisi ricavi</b></td><td>Andamento per anno, ricavi per categoria, primi clienti, principali fornitori, bilancio indicativo di Open Informatica e della divisione IT di Man Evotech.</td></tr>
   <tr><td><b>Ricorrenti e scadenziario</b></td><td>I canoni ricavati dalle fatture (stessa voce fatturata a intervalli regolari) con la prossima fattura attesa e lo stato: <i>Attiva</i>, <i>In ritardo</i> (la fattura attesa non c'è ancora), <i>Interrotta</i>. Ogni voce si corregge a mano: canone sì/no, cessata, importo, cadenza, prossima data. Le correzioni restano anche dopo nuove importazioni. Totali mese per mese per i prossimi 12 mesi.</td></tr>
   <tr><td><b>Commesse e canoni</b></td><td>Commesse e canoni (quelli di Open Informatica vengono creati dalle ricorrenze a ogni import Danea).</td></tr>
-  <tr><td><b>Preventivi</b></td><td>Preventivi aperti e chiusi, con tasso di accettazione dell'anno.</td></tr>
+  <tr><td><b>Preventivi</b></td><td>Prepara i preventivi (Word e PDF), li invia per email e tiene lo storico, separato fra Open Informatica e Man Evotech: vedi § 9.</td></tr>
   <tr><td><b>Trattative</b></td><td>Opportunità per fase (Da contattare → Vinto/Perso), con valore una tantum e canone mensile.</td></tr>
   <tr><td><b>Scadenze</b></td><td>Licenze, antivirus, domini, certificati, garanzie dei clienti.</td></tr>
   <tr><td><b>Catalogo servizi</b></td><td>I servizi offerti; cliccando un servizio vedi i clienti che lo hanno.</td></tr>
@@ -109,6 +111,7 @@
 </ol>
 <ul>
   <li>Entrano clienti, fatture, note di credito, preventivi, ordini e acquisti, tutti come <i>Open Informatica</i>. Si può ripetere quando vuoi: non crea doppioni.</li>
+  <li>I clienti già presenti, anche quelli inseriti da te per un preventivo, vengono riconosciuti da codice, partita IVA o nome e completati, senza doppioni e senza cambiare quello che hai scritto tu. Se un cliente è solo simile il gestionale ti chiede se è lo stesso o un altro. Vale anche per l'import Man Evotech.</li>
   <li>Dopo l'import si aggiornano canoni, scadenziario e i segni "Già fatturata".</li>
   <li>Se l'ultimo import ha più di 31 giorni, il cruscotto te lo ricorda.</li>
   <li>Gli XML delle fatture elettroniche <b>non</b> sono nel backup Danea: per la commercialista si scaricano ancora da Danea a mano.</li>
@@ -138,7 +141,7 @@
 <h3>Attivazione (una volta)</h3>
 <p>Menu <b>Backup</b> → scrivi la password locale e attiva. Da lì in poi i backup partono anche con il gestionale bloccato, senza che la password venga conservata.</p>
 <h3>Cosa contiene</h3>
-<p>Un unico file cifrato <code>.oibak</code> con tutto: dati, impostazioni, correzioni, cassaforte, collegamenti a posta e Claude, destinazione e programmazione dei backup, e la cartella delle bollette con i documenti.</p>
+<p>Un unico file cifrato <code>.oibak</code> con tutto: dati, impostazioni, correzioni, cassaforte, collegamenti a posta e Claude, destinazione e programmazione dei backup, la cartella delle bollette con i documenti, i preventivi con tutte le revisioni, il listino e la cartella dei preventivi con Word, PDF e modelli.</p>
 <h3>Dove salvarlo</h3>
 <ul>
   <li><b>Destinazione</b>: cartella del PC, NAS (<code>\\nas\cartella</code>, con utente e password se servono), cartella di Google Drive per desktop, server SFTP o FTP. Le credenziali restano nel Gestore credenziali di Windows. Con FTP semplice la password viaggia in chiaro: meglio SFTP.</li>
@@ -150,12 +153,12 @@
   <li>Installa il gestionale (§ 2) e, se usi le email, Outlook classico con l'account Open Informatica.</li>
   <li>Al primo avvio scegli <b>Ripristina da un backup</b>: dal file oppure direttamente da NAS/FTP/SFTP.</li>
   <li>Scrivi la password locale valida quando è stato fatto il backup: diventa la password del nuovo PC.</li>
-  <li>Scegli dove rimettere la cartella delle bollette.</li>
+  <li>Scegli dove rimettere la cartella delle bollette e quella dei preventivi.</li>
   <li>Se usi Claude Desktop, reinstalla l'estensione (§ 8): il codice di collegamento viene ripristinato con il backup e si copia da Impostazioni → Claude Desktop.</li>
 </ol>
 
 <h2 class="nuova">8. Claude Desktop: installazione e frasi da usare</h2>
-<p>Con l'estensione installata puoi chiedere a Claude, in italiano normale, i dati del gestionale. Se lo permetti, Claude prepara anche i documenti per la commercialista, chiedendoti ogni volta la conferma nel gestionale. Non cancella mai niente e non invia email. Tutte le funzioni manuali restano come prima.</p>
+<p>Con l'estensione installata puoi chiedere a Claude, in italiano normale, i dati del gestionale. Se lo permetti, Claude prepara anche i documenti per la commercialista e i preventivi, chiedendoti ogni volta la conferma nel gestionale. Non cancella mai niente e non invia email. Tutte le funzioni manuali restano come prima.</p>
 <h3>Installazione</h3>
 <ol>
   <li>Nel gestionale: <b>Impostazioni → Claude Desktop</b>, spunta <b>Attiva il collegamento con Claude Desktop</b> e premi <b>Copia</b> sul codice di collegamento.</li>
@@ -191,6 +194,22 @@
   <tr><td>Salvare</td><td><span class="frase">Salvale tutte nel 4° trimestre</span> · <span class="frase">Salva p1 e p2 nel 4° e p3 nel 1° trimestre 2027</span></td></tr>
   <tr><td>ZIP ed email</td><td><span class="frase">Crea lo ZIP del 4° trimestre e prepara l'email per Daniela</span> · <span class="frase">Nell'email aggiungi che mando a parte gli XML delle fatture emesse e ricevute</span></td></tr>
 </table>
+<h3>Preventivi da Claude</h3>
+<ol>
+  <li>Nel gestionale, <b>Impostazioni → Claude Desktop</b>, spunta <b>Consenti a Claude di preparare i preventivi</b> (all'inizio è spento) e scegli la cartella nella pagina Preventivi (§ 9).</li>
+  <li>Scrivi a Claude cosa ti serve, indicando sempre l'azienda che fa il preventivo.</li>
+  <li>Prima di creare o cambiare la bozza, e prima di creare i file, nel gestionale compare la finestra <b>Consenti / Rifiuta</b> con cliente, voci e prezzi.</li>
+  <li>La bozza si apre nel gestionale: la controlli e la correggi come una fatta a mano. L'email la apri e la invii tu.</li>
+</ol>
+<table>
+  <tr><th style="width:24%">Cosa vuoi fare</th><th>Frasi da scrivere</th></tr>
+  <tr><td>Open Informatica</td><td><span class="frase">Prepara un preventivo Open Informatica per Acustica: 5 licenze antivirus dal listino e mezza giornata tecnica</span></td></tr>
+  <tr><td>Man Evotech</td><td><span class="frase">Prepara un preventivo Man Evotech per Sidexport, numero 107-2026, tariffa oraria … euro: due PC a … euro l'uno, installazione compresa</span></td></tr>
+  <tr><td>Correggere</td><td><span class="frase">In quella bozza togli l'installazione e porta il prezzo a …</span></td></tr>
+  <tr><td>File</td><td><span class="frase">Va bene, crea Word e PDF</span></td></tr>
+  <tr><td>Listino e storico</td><td><span class="frase">Cosa c'è nel listino Open Informatica per i firewall?</span> · <span class="frase">Cosa avevamo offerto a … l'ultima volta?</span></td></tr>
+</table>
+<p>Il cliente deve essere già in anagrafica: se è nuovo lo inserisci prima tu. Numero Man Evotech e tariffa oraria li dici tu ogni volta. Costi, ricarichi e link di acquisto non vengono mostrati a Claude.</p>
 <h3>Cosa sapere</h3>
 <ul>
   <li>Le bollette già salvate in un altro trimestre non vengono salvate di nuovo: Claude te lo segnala, così non le mandi due volte.</li>
@@ -202,7 +221,43 @@
   <li><b>Nuovo codice</b> fa smettere di funzionare quello vecchio: poi va incollato di nuovo nell'estensione (Claude Desktop → Estensioni → Gestionale Open Informatica → impostazioni).</li>
 </ul>
 
-<h2>9. Password e sicurezza</h2>
+<h2 class="nuova">9. Preventivi</h2>
+<p>Offerta e preventivo sono la stessa cosa. In alto scegli l'azienda: <b>storico, listino e numerazione sono separati</b> fra Open Informatica e Man Evotech.</p>
+<h3>La prima volta</h3>
+<ol>
+  <li>Premi <b>Cartella…</b> e scegli dove salvare i file. Puoi scegliere anche <code>Preventivi Claude</code>: il gestionale aggiunge solo file nuovi e non sovrascrive mai quelli che non ha creato lui. I file vanno in <code>&lt;cliente&gt;\&lt;azienda&gt;\&lt;numero e oggetto&gt;</code>.</li>
+  <li>In <b>Listino</b> premi <b>Carica il listino iniziale</b>. Controlla le voci segnate "da confermare" e aggiungi le tue.</li>
+</ol>
+<h3>Preparare un preventivo</h3>
+<ol>
+  <li><b>Nuovo preventivo</b> (oppure <b>Prepara preventivo</b> nella scheda cliente, o <b>Preventivo</b> accanto a una proposta: parte già compilato). Scegli azienda e cliente. Con <b>Cliente nuovo</b> lo inserisci sul momento: se ce n'è già uno uguale o simile te lo dice.</li>
+  <li>Scrivi oggetto e testi. Le <b>sezioni</b> contengono la descrizione e le voci, scritte a mano o prese dal listino. Per ogni voce scegli una tantum, canone annuale, canone mensile o opzione (le opzioni restano fuori dal totale).</li>
+  <li><b>Interni</b> apre costo, ricarico, modello esatto e link di acquisto. Con costo e ricarico il prezzo si calcola da solo. <b>Sono solo per te e non entrano nel documento del cliente.</b></li>
+  <li><b>Numero</b>: per Open Informatica è automatico (il prossimo è 116-2026, dal 2027 riparte da 001-2027). Per Man Evotech lo scrivi tu, è quello del gestionale Man.</li>
+  <li><b>Tariffa oraria</b>: la scrivi ogni volta. Se la lasci vuota il gestionale ti avvisa e nel documento esce "da preventivare".</li>
+  <li>A destra vedi totali, margine e cosa manca. <b>Anteprima</b> mostra il PDF senza salvarlo, <b>Crea Word e PDF</b> salva i file. Il lavoro si salva da solo mentre scrivi.</li>
+</ol>
+<h3>File creati</h3>
+<table>
+  <tr><th style="width:30%">File (Word e PDF)</th><th>Quando</th></tr>
+  <tr><td>Preventivo</td><td>Sempre. Per Man Evotech usa il modulo M10a con le sue parti originali. Le opzioni annuali si riconoscono dal testo della voce ("canone annuale") e dall'importo "/anno".</td></tr>
+  <tr><td>Righe gestionale</td><td>Solo Man Evotech, uso interno.</td></tr>
+  <tr><td>Link acquisto</td><td>Solo Man Evotech, uso interno, se nelle voci c'è almeno un link.</td></tr>
+</table>
+<h3>Copiare nel gestionale Man Evotech</h3>
+<p>Nel riquadro <b>Copia nel gestionale Man</b> clicchi un dato (codice, oggetto, quantità, imponibile, totale…) e lo incolli di là. <b>Copia tutte le righe</b> copia la tabella intera.</p>
+<h3>Inviare e tenere lo storico</h3>
+<ol>
+  <li><b>Invia per email…</b> apre un messaggio in Outlook classico con il solo PDF del preventivo. L'account è quello dell'azienda: la prima volta sceglilo dall'elenco, poi viene ricordato. Se non lo trova te lo dice e non ne usa un altro.</li>
+  <li>Dopo aver premuto Invia in Outlook, premi <b>L'ho inviata: segna come inviato</b>. Da quel momento quella versione è bloccata.</li>
+  <li>Se il cliente chiede modifiche: <b>Crea una nuova revisione</b>. Le versioni inviate restano nello storico con data e file.</li>
+  <li><b>Duplica</b> parte da un preventivo già fatto. <b>Aggiungi file esistenti…</b> copia nello storico i file preparati altrove.</li>
+</ol>
+<p>Quando il preventivo arriva anche dall'import Danea o Man Evotech, il gestionale lo riconosce e aggiorna solo lo stato. Se il totale è diverso te lo segnala.</p>
+<h3>Due schede dello stesso cliente</h3>
+<p>Nella scheda da eliminare premi <b>Unisci a un altro…</b> e scegli il cliente da tenere: fatture, preventivi, canoni, diario e credenziali passano a quello. Non si può annullare: fai prima un backup.</p>
+
+<h2>10. Password e sicurezza</h2>
 <table>
   <tr><th style="width:26%">Cosa</th><th>A cosa serve</th></tr>
   <tr><td>Password locale</td><td>Apre il gestionale e cifra i dati del PC e il backup. Si cambia da Impostazioni. Non si recupera.</td></tr>
@@ -212,7 +267,7 @@
 </table>
 <p>Nessuna password viene scritta in questo manuale né nel codice del gestionale.</p>
 
-<h2>10. Problemi frequenti</h2>
+<h2>11. Problemi frequenti</h2>
 <table>
   <tr><th style="width:34%">Problema</th><th>Soluzione</th></tr>
   <tr><td>Il gestionale chiede la password</td><td>È normale dopo 15 minuti o alla riapertura: scrivi la password locale.</td></tr>
@@ -224,6 +279,8 @@
   <tr><td>Claude cerca nella posta o nei file</td><td>Controlla che l'estensione sia attiva in Claude Desktop → Estensioni, che il gestionale sia aperto e sbloccato e che lo stato in Impostazioni → Claude Desktop sia "acceso". Comincia la frase con "Usa il gestionale:".</td></tr>
   <tr><td>Claude dice "codice non valido"</td><td>Copia di nuovo il codice dal gestionale e incollalo nelle impostazioni dell'estensione.</td></tr>
   <tr><td>Claude dice che la porta non è disponibile</td><td>Un altro programma usa la 47615: cambiala in Impostazioni → Claude Desktop e mettila uguale nell'estensione.</td></tr>
+  <tr><td>Preventivo: "serve Microsoft Word"</td><td>Il PDF si crea con Word (o LibreOffice). Se sul PC non c'è, il file Word viene creato lo stesso e il PDF lo salvi tu da lì.</td></tr>
+  <tr><td>Preventivo: "Esiste già un file…"</td><td>Nella cartella c'è un file con lo stesso nome non creato da quel preventivo. Il gestionale non lo tocca: spostalo o cambia l'oggetto.</td></tr>
   <tr><td>Backup fallito (pallino rosso)</td><td>Apri la pagina Backup: c'è il motivo. Spesso il NAS è spento o la cartella non è raggiungibile; premi <b>Prova</b> sulla destinazione.</td></tr>
 </table>
 

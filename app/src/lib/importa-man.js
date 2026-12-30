@@ -4,6 +4,9 @@
 // I campi che si compilano a mano nel gestionale (importo annuo, rinnovo, note) non vengono sovrascritti.
 import * as XLSX from 'xlsx'
 import { righe, salvaMolte, uuid, sincronizza, idStabile as idStabileBase } from './dati.js'
+import { creaRicerca, codici, unisciCodici } from './clienti-unione.js'
+import { indiceLocali, trovaLocale, aggiornaLocale } from './preventivi/collega.js'
+import { numeroEsterno } from './preventivi/archivio.js'
 
 const FONTE = 'Man Evotech'
 const t = (v) => (v === null || v === undefined || String(v).trim() === '' ? null : String(v).trim())
@@ -14,7 +17,6 @@ const d = (v) => {
   const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/)
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null
 }
-const piva = (v) => String(v || '').toUpperCase().replace(/^IT/, '').replace(/\W/g, '')
 const si = (v) => ['1', 'sì', 'si', 'true', 'vero', 'x'].includes(String(v ?? '').trim().toLowerCase())
 
 const STATI_PREVENTIVO = {
@@ -40,32 +42,37 @@ function annoDopo(data) {
   return x.toISOString().slice(0, 10)
 }
 
-export async function analizzaMan(file) {
+/** scelte: { idMan: 'altro' | id del cliente } per i casi dubbi (vedi `dubbi` nel risultato). */
+export async function analizzaMan(file, scelte = {}) {
   // prima si scaricano i dati già presenti sul server, per aggiornarli invece di duplicarli
   await sincronizza().catch(() => {})
   const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true })
   if (!wb.Sheets.Clienti) throw new Error('Nel file manca il foglio "Clienti" dell\'export Man Evotech.')
 
-  // clienti: collegamento per partita IVA, poi per nome; i mancanti vengono creati
-  const perPiva = new Map()
-  const perNome = new Map()
-  for (const c of righe('clienti')) {
-    if (c.piva) perPiva.set(piva(c.piva), c)
-    perNome.set(c.ragione_sociale.trim().toLowerCase(), c)
-  }
+  // clienti: collegamento per codice, partita IVA o nome; i casi dubbi li decide Andrea; i mancanti vengono creati
+  const ricerca = creaRicerca(righe('clienti'), 'cod_man')
+  const dubbi = []
+  const aggiornati = new Map()
   const clienteDa = new Map() // ClienteID Man -> id gestionale
   const nuoviClienti = []
-  const clientiAggiornati = []
   for (const r of foglio(wb, 'Clienti')) {
     const idm = t(r.ClienteID)
     if (!idm) continue
     const nome = t(r.RagioneSociale) || `Cliente Man Evotech ${idm}`
-    const c = (piva(r.PartitaIva) && perPiva.get(piva(r.PartitaIva))) || perNome.get(nome.toLowerCase())
+    const esito = ricerca.trova({ codice: idm, piva: r.PartitaIva, nome })
+    let c = esito.sicuro
+    if (!c && esito.dubbi) {
+      dubbi.push({ chiave: idm, nome, piva: t(r.PartitaIva), candidati: esito.dubbi })
+      c = esito.dubbi.find((x) => x.id === scelte[idm])
+    }
     if (c) {
       clienteDa.set(idm, c.id)
       // cliente di Open Informatica (es. arrivato da Easyfatt) che è anche cliente IT di Man Evotech
       const entrambi = c.provenienza === 'Open Informatica'
-      if (!c.cod_man || entrambi) clientiAggiornati.push({ ...c, cod_man: c.cod_man || idm, provenienza: entrambi ? 'Entrambi' : c.provenienza })
+      const agg = aggiornati.get(c.id) || { ...c }
+      const manca = !codici(agg.cod_man).includes(idm)
+      const nuovaPiva = !agg.piva && t(r.PartitaIva)
+      if (manca || entrambi || nuovaPiva) aggiornati.set(c.id, { ...agg, cod_man: unisciCodici(agg.cod_man, idm), piva: agg.piva || t(r.PartitaIva), provenienza: entrambi ? 'Entrambi' : agg.provenienza || FONTE })
     } else {
       const id = await idStabile('clienti', idm)
       clienteDa.set(idm, id)
@@ -73,6 +80,7 @@ export async function analizzaMan(file) {
         stato: 'Da verificare', tipo: 'Azienda' })
     }
   }
+  const clientiAggiornati = [...aggiornati.values()]
   let senzaCliente = 0
   const cid = (v) => {
     const id = clienteDa.get(String(v ?? ''))
@@ -107,7 +115,18 @@ export async function analizzaMan(file) {
   const prevEsist = indice('preventivi')
   const preventivoDa = new Map([...prevEsist].map(([k, r]) => [k, r.id]))
   const preventivi = []
-  for (const r of foglio(wb, 'Preventivi')) {
+  const locali = indiceLocali(FONTE)
+  const scrittiQui = new Set() // il contenuto preparato nel gestionale non si tocca
+  const fogliPrev = foglio(wb, 'Preventivi')
+  // più revisioni dello stesso preventivo in arrivo: si collega la più alta
+  const revDi = (r) => numeroEsterno(t(r.Numero), d(r.Data))?.rev || 0
+  const collegato = new Map()
+  for (const r of fogliPrev) {
+    const l = trovaLocale(locali, clienteDa.get(String(r.ClienteID ?? '')), t(r.Numero), d(r.Data))
+    if (l && (!collegato.has(l.id) || revDi(r) > revDi(collegato.get(l.id)))) collegato.set(l.id, r)
+  }
+  const localeDi = new Map([...collegato].map(([id, r]) => [r, id]))
+  for (const r of fogliPrev) {
     const idm = t(r.PreventivoID)
     const cliente_id = cid(r.ClienteID)
     if (!idm || !cliente_id) continue
@@ -116,16 +135,26 @@ export async function analizzaMan(file) {
     const riga = { ...(prima || {}), id: prima?.id || await idStabile('preventivi', idm), cliente_id, fonte: FONTE, id_esterno: idm, numero: t(r.Numero),
       data: d(r.Data), data_scadenza: d(r.DataScadenza), descrizione: t(r.Descrizione), stato, accettato_il: d(r.AccettatoIl),
       fatturato: si(r.Fatturato) ? 1 : 0, totale: n(r.TotaleImponibile) }
+    const mio = prima?.dati ? prima : localeDi.has(r) ? [...locali.values()].find((x) => x.id === localeDi.get(r)) : null
+    if (mio) {
+      scrittiQui.add(mio.id)
+      preventivoDa.set(idm, mio.id)
+      preventivi.push(aggiornaLocale(mio, riga))
+      // la copia importata in precedenza come documento separato si toglie
+      if (prima && prima.id !== mio.id) preventivi.push({ ...prima, deleted: 1 })
+      continue
+    }
     preventivoDa.set(idm, riga.id)
     preventivi.push(riga)
   }
   // le righe dei preventivi Man Evotech si rimpiazzano ogni volta
-  const lineePrevVecchie = righe('preventivi_linee').filter((l) => preventivi.some((p) => p.id === l.preventivo_id))
+  const idPrev = new Set(preventivi.map((p) => p.id))
+  const lineePrevVecchie = righe('preventivi_linee').filter((l) => idPrev.has(l.preventivo_id) && !scrittiQui.has(l.preventivo_id))
   const lineePrev = []
   const ordine = {}
   for (const r of foglio(wb, 'PreventiviLinee')) {
     const pid = preventivoDa.get(String(r.PreventivoID ?? ''))
-    if (!pid) continue
+    if (!pid || scrittiQui.has(pid)) continue
     ordine[pid] = (ordine[pid] || 0) + 1
     lineePrev.push({ preventivo_id: pid, ordine: ordine[pid], titolo: t(r.Titolo), descrizione: t(r.Descrizione),
       quantita: n(r.Quantita), totale: n(r.TotaleImponibile) })
@@ -173,7 +202,7 @@ export async function analizzaMan(file) {
       importo: n(r.Importo), n_fatture: n(r.NumeroFatture) }
   }))
 
-  return { bilancio, acquisti, nuoviClienti, clientiAggiornati, commesse, preventivi, lineePrev, lineePrevVecchie, fatture, lineeFatt, senzaCliente,
+  return { file, scelte, dubbi, preventiviCollegati: scrittiQui.size, bilancio, acquisti, nuoviClienti, clientiAggiornati, commesse, preventivi, lineePrev, lineePrevVecchie, fatture, lineeFatt, senzaCliente,
     canoni: commesse.filter((c) => c.tipo === 'Canone').length }
 }
 

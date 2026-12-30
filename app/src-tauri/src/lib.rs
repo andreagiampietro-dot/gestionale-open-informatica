@@ -1,5 +1,6 @@
 mod connettore;
 mod backup;
+mod documenti;
 mod destinazione;
 mod remoto;
 mod easyfatt;
@@ -258,9 +259,9 @@ fn crea_eml(percorso: String, da: String, a: String, oggetto: String, testo: Str
 /// (il nuovo Outlook non ha l'automazione COM) e l'app ripiega sul file .eml.
 /// I valori passano come variabili d'ambiente, mai dentro lo script.
 #[tauri::command]
-async fn outlook_nuova_email(da: String, a: String, oggetto: String, testo: String, allegato: Option<String>) -> Result<String, String> {
+async fn outlook_nuova_email(da: String, a: String, oggetto: String, testo: String, allegato: Option<String>, solo_da: Option<bool>) -> Result<String, String> {
     #[cfg(not(windows))]
-    { let _ = (da, a, oggetto, testo, allegato); Err("Outlook classico c'è solo su Windows.".into()) }
+    { let _ = (da, a, oggetto, testo, allegato, solo_da); Err("Outlook classico c'è solo su Windows.".into()) }
     #[cfg(windows)]
     {
         tauri::async_runtime::spawn_blocking(move || {
@@ -268,6 +269,11 @@ async fn outlook_nuova_email(da: String, a: String, oggetto: String, testo: Stri
             const SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
 try { $o = New-Object -ComObject Outlook.Application } catch { Write-Output 'NO_OUTLOOK'; exit 3 }
+if ($env:GOI_SOLO_DA -eq '1') {
+  # preventivi: solo l'account scelto, mai un altro al suo posto
+  $giusto = @($o.Session.Accounts) | Where-Object { "$($_.SmtpAddress)".ToLower() -eq "$env:GOI_DA".ToLower() } | Select-Object -First 1
+  if (-not $giusto) { Write-Output 'NO_CONTO'; exit 4 }
+}
 $m = $o.CreateItem(0)
 $m.To = $env:GOI_A
 $m.Subject = $env:GOI_OGGETTO
@@ -287,15 +293,43 @@ Write-Output ("OK|" + $scelto)
                 .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT])
                 .env("GOI_DA", &da).env("GOI_A", &a).env("GOI_OGGETTO", &oggetto).env("GOI_TESTO", &testo)
                 .env("GOI_ALLEGATO", allegato.unwrap_or_default())
+                .env("GOI_SOLO_DA", if solo_da.unwrap_or(false) { "1" } else { "0" })
                 .creation_flags(0x0800_0000)
                 .output()
                 .map_err(|e| format!("Impossibile avviare PowerShell: {e}"))?;
             let testo_out = String::from_utf8_lossy(&out.stdout).to_string();
             if let Some(r) = testo_out.lines().find_map(|l| l.trim().strip_prefix("OK|").map(|x| x.to_string())) { return Ok(r); }
+            if testo_out.contains("NO_CONTO") { return Err("NO_CONTO".into()); }
             if testo_out.contains("NO_OUTLOOK") { return Err("NO_OUTLOOK".into()); }
             Err(format!("Outlook non ha aperto l'email: {}", String::from_utf8_lossy(&out.stderr).lines().take(3).collect::<Vec<_>>().join(" ")))
         }).await.map_err(|e| e.to_string())?
     }
+}
+
+/// Indirizzi degli account di Outlook classico su questo PC.
+#[tauri::command]
+async fn outlook_conti() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(documenti::conti_outlook).await.map_err(|e| e.to_string())?
+}
+
+/// Salva un file Word nella cartella dei preventivi (senza sovrascrivere file non suoi).
+#[tauri::command]
+async fn preventivo_scrivi(radice: String, relativo: String, dati: Vec<u8>, sostituisci: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || documenti::scrivi(&radice, &relativo, &dati, sostituisci)).await.map_err(|e| e.to_string())?
+}
+
+/// Crea il PDF di un file Word della cartella dei preventivi.
+#[tauri::command]
+async fn preventivo_pdf(radice: String, relativo: String, relativo_pdf: String, sostituisci: bool) -> Result<documenti::Pdf, String> {
+    tauri::async_runtime::spawn_blocking(move || documenti::pdf(&radice, &relativo, &relativo_pdf, sostituisci)).await.map_err(|e| e.to_string())?
+}
+
+/// Anteprima in PDF di un preventivo non ancora salvato.
+#[tauri::command]
+async fn preventivo_anteprima(app: tauri::AppHandle, dati: Vec<u8>) -> Result<tauri::ipc::Response, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("preventivi");
+    let b = tauri::async_runtime::spawn_blocking(move || documenti::anteprima(&dir, &dati)).await.map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(b))
 }
 
 /// Apre Esplora risorse con il file selezionato (solo dentro la cartella delle bollette).
@@ -467,19 +501,23 @@ async fn destinazione_prova(d: destinazione::Destinazione) -> Result<destinazion
 /// destinazione configurata (con sfoltimento delle copie vecchie), poi cancella le copie temporanee.
 #[tauri::command]
 async fn backup_esegui(
-    app: tauri::AppHandle, chiavi: backup::Chiavi, db_copia: String, documenti: Option<String>, info: String,
+    app: tauri::AppHandle, chiavi: backup::Chiavi, db_copia: String, documenti: Option<String>, preventivi: Option<String>, info: String,
     nome: String, copie: usize, verso: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let tmp = cartella_temporanea(&app)?.join(&nome);
     let (t, db) = (tmp.clone(), std::path::PathBuf::from(&db_copia));
     let esito = tauri::async_runtime::spawn_blocking(move || {
         let doc = documenti.filter(|d| !d.is_empty()).map(std::path::PathBuf::from).filter(|d| d.is_dir());
-        let e = backup::crea_v2(&t, &chiavi, &db, doc.as_deref(), &info)?;
+        // la cartella dei preventivi è scelta ma manca (disco staccato, cartella spostata): il backup si fa, ma lo si dice
+        let atteso = preventivi.filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+        let prev = atteso.clone().filter(|d| d.is_dir());
+        let manca = atteso.filter(|_| prev.is_none()).map(|d| d.to_string_lossy().to_string());
+        let e = backup::crea_v2(&t, &chiavi, &db, doc.as_deref(), prev.as_deref(), &info)?;
         backup::controlla_v2(&t)?;
-        Ok::<_, String>(e)
+        Ok::<_, String>((e, manca))
     }).await.map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&db_copia);
-    let esito = match esito { Ok(e) => e, Err(e) => { let _ = std::fs::remove_file(&tmp); return Err(e); } };
+    let (esito, manca) = match esito { Ok(e) => e, Err(e) => { let _ = std::fs::remove_file(&tmp); return Err(e); } };
     let risultato = async {
         if let Some(v) = verso {
             std::fs::copy(&tmp, &v).map_err(|e| format!("Impossibile salvare il backup in {v}: {e}"))?;
@@ -500,6 +538,8 @@ async fn backup_esegui(
     let _ = std::fs::remove_file(&tmp);
     let mut r = risultato?;
     r["documenti"] = esito.documenti.into();
+    r["preventivi"] = esito.preventivi.into();
+    r["preventivi_mancanti"] = manca.into();
     r["byte"] = esito.byte.into();
     Ok(r)
 }
@@ -521,8 +561,8 @@ fn backup_pulisci(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn backup_estrai_documenti(percorso: String, password: String, cartella: String) -> Result<usize, String> {
-    tauri::async_runtime::spawn_blocking(move || backup::estrai_documenti_qualsiasi(percorso.as_ref(), &password, cartella.as_ref()))
+async fn backup_estrai_documenti(percorso: String, password: String, cartella: String, preventivi: Option<bool>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || backup::estrai_documenti_qualsiasi(percorso.as_ref(), &password, cartella.as_ref(), if preventivi.unwrap_or(false) { "preventivi" } else { "documenti" }))
         .await.map_err(|e| e.to_string())?
 }
 
@@ -555,7 +595,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica, gmail_anteprima, leggi_file_bollette, crea_cartelle, rinomina_sottocartella, elenca_trimestri, sposta_file, togli_cartelle_vuote, crea_eml, outlook_nuova_email, mostra_in_cartella, mcp_avvia, mcp_ferma, mcp_risposta])
+        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica, gmail_anteprima, leggi_file_bollette, crea_cartelle, rinomina_sottocartella, elenca_trimestri, sposta_file, togli_cartelle_vuote, crea_eml, outlook_nuova_email, outlook_conti, preventivo_scrivi, preventivo_pdf, preventivo_anteprima, mostra_in_cartella, mcp_avvia, mcp_ferma, mcp_risposta])
         .run(tauri::generate_context!())
         .expect("errore all'avvio del gestionale");
 }
