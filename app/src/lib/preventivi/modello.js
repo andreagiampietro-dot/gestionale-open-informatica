@@ -177,7 +177,8 @@ export function controlla(p, d, fonte) {
   if (usaTariffa(d, fonte) && !tariffaOraria(d)) avvisi.push('Manca la tariffa oraria: nel documento comparirà "da preventivare".')
   const testi = [pub.oggetto, pub.saluto, pub.lettera, pub.premessa, pub.proposta, pub.escluse, pub.pagamento, pub.consegna, pub.garanzia, pub.condizioni,
     ...pub.sezioni.flatMap((x) => [x.titolo, x.testo, x.nota, ...x.voci.flatMap((v) => [v.descrizione, v.dettaglio])])].join('\n')
-  if (/\[[^\]\n]{3,}\]/.test(testi)) avvisi.push('Ci sono ancora parti tra parentesi quadre da completare.')
+  const quadre = [...new Set(testi.match(/\[[^\]\n]{3,}\]/g) || [])]
+  if (quadre.length) avvisi.push(`Ci sono ancora parti tra parentesi quadre da completare: ${quadre.slice(0, 3).map((x) => (x.length > 60 ? x.slice(0, 58) + '…]' : x)).join(', ')}.`)
   if (!pub.dest.righe.trim()) avvisi.push('Manca l’indirizzo del cliente.')
   return { blocchi: [...new Set(blocchi)], avvisi: [...new Set(avvisi)] }
 }

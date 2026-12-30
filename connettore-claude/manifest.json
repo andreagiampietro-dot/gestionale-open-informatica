@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "gestionale-open-informatica",
   "display_name": "Gestionale Open Informatica",
-  "version": "0.5.0",
-  "description": "Gestionale Open Informatica: clienti, canoni, scadenze, preventivi, fatture, prossime azioni e bollette; prepara i documenti per la commercialista con la tua conferma nel gestionale.",
-  "long_description": "Collega Claude Desktop al gestionale installato su questo PC. Funziona solo con il gestionale aperto e sbloccato e con il collegamento attivo in Impostazioni → Claude Desktop. Legge i dati; se lo permetti, cerca e salva le bollette, crea lo ZIP e apre l'email per la commercialista in Outlook classico, chiedendo ogni volta la conferma nel gestionale. Non cancella e non invia niente. Cassaforte, password, accesso alla posta e credenziali del backup non sono mai raggiungibili. I dati letti per rispondere passano dai server di Anthropic.",
+  "version": "0.6.0",
+  "description": "Gestionale Open Informatica: clienti, canoni, scadenze, preventivi, fatture, prossime azioni e bollette; prepara i documenti per la commercialista e i preventivi con la tua conferma nel gestionale.",
+  "long_description": "Collega Claude Desktop al gestionale installato su questo PC. Funziona solo con il gestionale aperto e sbloccato e con il collegamento attivo in Impostazioni → Claude Desktop. Legge i dati; se lo permetti, cerca e salva le bollette, crea lo ZIP e apre l'email per la commercialista in Outlook classico e prepara i preventivi, chiedendo ogni volta la conferma nel gestionale. Non cancella e non invia niente. Cassaforte, password, accesso alla posta e credenziali del backup non sono mai raggiungibili. I dati letti per rispondere passano dai server di Anthropic.",
   "author": {
     "name": "Open Informatica"
   },
@@ -70,6 +70,22 @@
     {
       "name": "email_commercialista",
       "description": "Apre l'email per la commercialista in Outlook (con conferma, non invia)"
+    },
+    {
+      "name": "listino_preventivi",
+      "description": "Listino dei preventivi"
+    },
+    {
+      "name": "preventivo_dettaglio",
+      "description": "Contenuto di un preventivo"
+    },
+    {
+      "name": "preventivo_prepara",
+      "description": "Prepara o riscrive una bozza di preventivo (con conferma)"
+    },
+    {
+      "name": "preventivo_crea_file",
+      "description": "Crea Word e PDF di un preventivo (con conferma)"
     }
   ],
   "compatibility": {

@@ -4,7 +4,6 @@ import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { righe, cliente, fonteDi, stato } from '../lib/dati.js'
 import { STATI_PREVENTIVO, PREVENTIVI_APERTI, dataIt, euro, giorniDa } from '../lib/costanti.js'
-import Provenienza from '../components/Provenienza.vue'
 import ModuloPreventivo from '../components/ModuloPreventivo.vue'
 import ListinoPreventivi from '../components/ListinoPreventivi.vue'
 import { AZIENDE, cartellaPreventivi, scegliCartellaPreventivi } from '../lib/preventivi/archivio.js'
@@ -94,7 +93,7 @@ const fogliExcel = () => {
       <tbody>
         <tr v-for="p in elenco" :key="p.id" class="cliccabile" @click="apri(p)">
           <td>{{ dataIt(p.data) }}</td>
-          <td><router-link :to="'/clienti/' + p.cliente_id" @click.stop>{{ p.c.ragione_sociale }}</router-link><br /><Provenienza :valore="p.c.provenienza" /></td>
+          <td><router-link :to="'/clienti/' + p.cliente_id" @click.stop>{{ p.c.ragione_sociale }}</router-link></td>
           <td>{{ p.descrizione }}<br /><span class="muto">{{ p.numero ? 'n. ' + conRevisione(p.numero, p.revisione) : 'senza numero' }}{{ p.inviato_il ? ' · inviato il ' + dataIt(p.inviato_il) : '' }}</span> <span v-if="p.dati" class="badge">preparato qui</span></td>
           <td><span class="badge" :class="classeStato(p.stato)">{{ p.stato }}</span></td>
           <td style="white-space:nowrap">{{ euro(p.totale) }}</td>

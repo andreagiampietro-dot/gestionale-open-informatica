@@ -109,7 +109,7 @@ export function creaLocaleSqlite() {
           rev: Number(await m('rev')) || 0, in_uscita: out.map((x) => `${x.tabella}|${x.id}`), tabelle,
         }
       } finally {
-        await est.close().catch(() => {})
+        await est.close(est.path).catch(() => {}) // senza percorso il plugin chiude anche l'archivio principale
       }
     },
     async svuota() {

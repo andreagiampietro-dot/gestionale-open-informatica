@@ -212,17 +212,15 @@ export async function leggiBackup(percorso, password) {
 
 /** Sostituisce i dati del PC con il backup ed estrae i documenti nella cartella scelta. */
 export async function ripristina(percorso, password, letto, cartellaDocumenti, cartellaPreventivi = '') {
+  // prima i file: se la cartella non va bene i dati di questo PC non vengono toccati
+  const estrai = (cartella, preventivi) => invoke('backup_estrai_documenti', { percorso, password, cartella, preventivi })
+  const conPrev = letto.preventivi && cartellaPreventivi
+  const conDoc = letto.documenti && cartellaDocumenti
+  const preventivi = conPrev ? await estrai(cartellaPreventivi, true) : 0
+  const documenti = conDoc ? await estrai(cartellaDocumenti, false) : 0
   await ripristinaBackup(letto.dati, password)
-  let documenti = 0
-  let preventivi = 0
-  if (letto.preventivi && cartellaPreventivi) {
-    preventivi = await invoke('backup_estrai_documenti', { percorso, password, cartella: cartellaPreventivi, preventivi: true })
-    await scriviMetaLocale('preventivi_cartella', cartellaPreventivi)
-  }
-  if (letto.documenti && cartellaDocumenti) {
-    documenti = await invoke('backup_estrai_documenti', { percorso, password, cartella: cartellaDocumenti })
-    await salvaImpostazione('bollette_cartella', cartellaDocumenti)
-  }
+  if (conPrev) await scriviMetaLocale('preventivi_cartella', cartellaPreventivi)
+  if (conDoc) await salvaImpostazione('bollette_cartella', cartellaDocumenti)
   // destinazione dei backup: torna nel Gestore credenziali di Windows di questo PC
   const d = json(await segretoLocale('backup_destinazione'), null)
   if (d) await invoke('destinazione_salva', { d }).catch(() => {})

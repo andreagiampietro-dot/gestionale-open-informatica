@@ -109,7 +109,7 @@ const totaleRighe = (c) => (c ? Object.values(c).reduce((s, x) => s + x, 0) : ''
     <div class="griglia-backup">
       <div class="riquadro">
         <h2>Fai un backup adesso</h2>
-        <p class="muto">Contiene tutti i dati (le 16 tabelle), le impostazioni e le correzioni, la cassaforte, i collegamenti (Gmail, server, destinazione e programmazione dei backup)
+        <p class="muto">Contiene tutti i dati, le impostazioni e le correzioni, la cassaforte, i collegamenti (Gmail, server, destinazione e programmazione dei backup),
           la cartella delle bollette con i documenti dei trimestri e la cartella dei preventivi (Word, PDF e modelli). Dopo il salvataggio il file viene riletto e controllato.</p>
         <div class="filtri">
           <button class="primario" :disabled="!bk.chiavi || !bk.destinazione || !!bk.inCorso" @click="adesso(false)">Backup nella destinazione</button>

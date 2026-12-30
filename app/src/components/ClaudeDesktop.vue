@@ -27,7 +27,7 @@ async function salvaPorta() { await impostaAttivo(conn.attivo, porta.value); msg
 <template>
   <div class="riquadro">
     <h2>Claude Desktop</h2>
-    <p class="muto">Con l'estensione "Gestionale Open Informatica" installata in Claude Desktop puoi chiedere a Claude, per esempio, quali canoni scadono a gennaio o la scheda di un cliente. Claude legge i dati; con il permesso qui sotto può anche preparare i documenti per la commercialista, chiedendoti ogni volta la conferma. Non cancella mai niente.</p>
+    <p class="muto">Con l'estensione "Gestionale Open Informatica" installata in Claude Desktop puoi chiedere a Claude, per esempio, quali canoni scadono a gennaio o la scheda di un cliente. Claude legge i dati; con i permessi qui sotto può anche preparare i documenti per la commercialista e le bozze dei preventivi, chiedendoti ogni volta la conferma. Non cancella mai niente.</p>
     <p class="banner arancio">I dati che Claude legge per risponderti (clienti, fatture, canoni…) passano dai server di Anthropic. Il gestionale manda solo quello che serve alla domanda, mai l'intero archivio. Cassaforte, password, accesso alla posta e credenziali del backup non sono mai raggiungibili.</p>
     <label class="spunta"><input type="checkbox" :checked="conn.attivo" @change="cambia" /> Attiva il collegamento con Claude Desktop</label>
     <p class="muto">Funziona solo con il gestionale aperto e sbloccato: quando si blocca, il collegamento si spegne da solo.
@@ -42,6 +42,8 @@ async function salvaPorta() { await impostaAttivo(conn.attivo, porta.value); msg
       </div>
       <label class="spunta"><input type="checkbox" :checked="conn.scrittura" @change="impostaScrittura($event.target.checked)" /> Consenti a Claude di preparare i documenti per la commercialista</label>
       <p class="muto">Cercare e salvare le bollette, creare lo ZIP e aprire l'email in Outlook classico. Ogni passo compare qui nel gestionale con <b>Consenti / Rifiuta</b>: senza il tuo clic non succede niente, e l'email la invii sempre tu.</p>
+      <label class="spunta"><input type="checkbox" :checked="conn.preventivi" @change="impostaScrittura($event.target.checked, 'preventivi')" /> Consenti a Claude di preparare i preventivi</label>
+      <p class="muto">Prepara e corregge le bozze e crea i file Word e PDF, sia Open Informatica sia Man Evotech, ogni volta dopo il tuo <b>Consenti</b>. L'email al cliente la apri e la invii sempre tu. Costi, ricarichi e link di acquisto non vengono mostrati a Claude.</p>
       <p class="muto">Il codice serve a far sì che solo l'estensione di Claude possa leggere il gestionale, e nessun altro programma del PC. Tienilo per te, come una password.</p>
       <div class="filtri"><span>Porta</span><input v-model.number="porta" type="number" min="1024" max="65535" style="width:100px" /><button @click="salvaPorta">Salva</button>
         <span class="muto">Lasciala a {{ PORTA_PREDEFINITA }}, salvo conflitti con altri programmi (va cambiata uguale anche nell'estensione).</span></div>
