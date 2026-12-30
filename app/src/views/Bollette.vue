@@ -7,7 +7,7 @@ import {
   fornitori, salvaFornitori, FORNITORI_PREDEFINITI, periodo, cercaBollette, salvaPdf, credenzialiGmail,
   salvaCredenzialiGmail, collegaGmail, apriPdf,
   vociManuali, salvaVociManuali, aggiungiDocumenti, elencaTrimestre, apriPercorso, cartellaTrimestre, creaZipTrimestre, pulisci,
-  percorsiPdf, trimestreProposto, periodoLibero, trimestriDel, elencaTutti, spostaInTrimestre, zipDaRifare, segnaZipDaRifare, zipRifatto, togliCartelleVuote, impostazioniEmail, salvaImpostazioniEmail, testoEmail, creaBozzaEmail, nomeZip, preparaCartelle, rinominaCartellaFornitore, cartellaFornitore, urlAnteprimaAllegato, urlAnteprimaFile, anteprimaPossibile, scegliCartella, cartellaBollette, salvaCartellaBollette,
+  percorsiPdf, trimestreProposto, periodoLibero, trimestriDel, elencaTutti, spostaInTrimestre, zipDaRifare, segnaZipDaRifare, zipRifatto, togliCartelleVuote, apriEmailOutlook, mostraInCartella, impostazioniEmail, salvaImpostazioniEmail, testoEmail, creaBozzaEmail, nomeZip, preparaCartelle, rinominaCartellaFornitore, cartellaFornitore, urlAnteprimaAllegato, urlAnteprimaFile, anteprimaPossibile, scegliCartella, cartellaBollette, salvaCartellaBollette,
 } from '../lib/bollette.js'
 
 // trimestre proposto: quello in corso
@@ -248,9 +248,9 @@ async function creaZip() {
   try {
     zip.value = await creaZipTrimestre(cartella.value, anno.value, q.value)
     daRifare.value = await zipRifatto(tInvio.value)
-    msgCart.value = `Pacchetto creato con ${zip.value.n} file: ${zip.value.destinazione}.`
+    msgCart.value = `Pacchetto creato con ${zip.value.n} file.`
     apriEmail()
-  } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
+  } catch (e) { msgCart.value = 'Errore: lo ZIP non è stato creato. ' + (e?.message || e) }
 }
 watch([anno, q], () => { zip.value = null })
 // spostare in un altro trimestre i file della cartella (uno o a gruppi)
@@ -295,9 +295,16 @@ async function bozza() {
   msgEmail.value = ''
   try {
     await salvaImpostazioniEmail(em.value)
-    const p = await creaBozzaEmail(cartella.value, anno.value, q.value, gm.value?.email || '', em.value.a, em.value.oggetto, testoFinale.value, zipPercorso.value)
-    msgEmail.value = `Email aperta in Outlook con lo ZIP già allegato (${p}). Controlla che il mittente sia l'account Open Informatica, poi premi Invia. Se Outlook la apre in sola lettura (succede con alcune versioni), usa "Copia testo" e allega lo ZIP a mano.`
+    if (!zipPercorso.value) { msgEmail.value = 'Errore: crea prima lo ZIP del trimestre.'; return }
+    msgEmail.value = 'Apro Outlook…'
+    const r = await apriEmailOutlook(cartella.value, anno.value, q.value, gm.value?.email || '', em.value.a, em.value.oggetto, testoFinale.value, zipPercorso.value)
+    msgEmail.value = r.modo === 'outlook'
+      ? `Email aperta in Outlook con lo ZIP allegato${r.conto ? `, mittente ${r.conto}` : ': non ho trovato l\'account Open Informatica, sceglilo tu nel campo Da'}. Controllala e premi Invia.`
+      : `Outlook classico non è installato: ho aperto la bozza con il programma predefinito (${r.percorso}). Se non va bene, usa "Copia testo" e allega lo ZIP a mano.`
   } catch (e) { msgEmail.value = 'Errore: ' + (e?.message || e) }
+}
+async function mostraZip() {
+  try { await mostraInCartella(zipPercorso.value, cartella.value) } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
 }
 async function copiaTesto() {
   try { await navigator.clipboard.writeText(testoFinale.value); msgEmail.value = 'Testo copiato: incollalo in una nuova email e allega lo ZIP a mano.' } catch (e) { msgEmail.value = 'Errore: ' + (e?.message || e) }
@@ -520,7 +527,7 @@ async function scollega() {
       <p v-if="mancanti.length" class="muto">Ancora da raccogliere: <b>{{ mancanti.join(', ') }}</b></p>
       <p v-if="msgCart" :class="msgCart.startsWith('Errore') ? 'errore' : 'muto'">{{ msgCart }}</p>
       <p v-if="daRifare.includes(tInvio)" class="banner arancio">Lo ZIP di questo trimestre è stato creato prima delle ultime modifiche: ricrealo prima di mandarlo.</p>
-      <div v-if="cartella && zipPercorso && !mostraEmail" class="filtri"><span class="muto">📦 {{ nomeZip(tInvio) }} pronto.</span><button @click="apriEmail">Prepara email per la commercialista</button></div>
+      <div v-if="cartella && zipPercorso" class="filtri banner verde"><span>📦 ZIP pronto: <b class="spezza">{{ zipPercorso }}</b></span><button @click="mostraZip">Mostra nella cartella</button><button v-if="!mostraEmail" @click="apriEmail">Prepara email per la commercialista</button></div>
       <div v-if="mostraEmail" class="riquadro email-commercialista">
         <h3 style="margin-top:0">Email per la commercialista</h3>
         <p class="banner arancio">In Outlook controlla che il mittente sia l'account <b>Open Informatica</b>{{ gm?.email ? ' (' + gm.email + ')' : '' }} e non quello di Man Evotech. L'email la invii tu, il gestionale non spedisce niente.</p>
@@ -545,7 +552,7 @@ async function scollega() {
           <span :class="msgEmail.startsWith('Errore') ? 'errore' : 'muto'">{{ msgEmail }}</span>
           <button @click="ricordaTesto">Ricorda destinatario e testo</button>
           <button @click="copiaTesto">Copia testo</button>
-          <button class="primario" :disabled="!em.a" @click="bozza">Apri email in Outlook (con ZIP allegato)</button>
+          <button class="primario" :disabled="!em.a" @click="bozza">Apri email in Outlook classico (con ZIP allegato)</button>
           <button @click="mostraEmail = false">Chiudi</button>
         </div>
       </div>

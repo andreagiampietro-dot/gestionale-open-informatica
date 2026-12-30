@@ -252,6 +252,68 @@ fn crea_eml(percorso: String, da: String, a: String, oggetto: String, testo: Str
     Ok(percorso)
 }
 
+/// Nuova email in Outlook classico (automazione COM via PowerShell): destinatario, oggetto, testo, ZIP allegato
+/// e account mittente scelto. La mostra soltanto: l'invio lo fa Andrea. Se Outlook classico non c'è restituisce errore
+/// (il nuovo Outlook non ha l'automazione COM) e l'app ripiega sul file .eml.
+/// I valori passano come variabili d'ambiente, mai dentro lo script.
+#[tauri::command]
+async fn outlook_nuova_email(da: String, a: String, oggetto: String, testo: String, allegato: Option<String>) -> Result<String, String> {
+    #[cfg(not(windows))]
+    { let _ = (da, a, oggetto, testo, allegato); Err("Outlook classico c'è solo su Windows.".into()) }
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || {
+            use std::os::windows::process::CommandExt;
+            const SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+try { $o = New-Object -ComObject Outlook.Application } catch { Write-Output 'NO_OUTLOOK'; exit 3 }
+$m = $o.CreateItem(0)
+$m.To = $env:GOI_A
+$m.Subject = $env:GOI_OGGETTO
+$m.Body = $env:GOI_TESTO
+if ($env:GOI_ALLEGATO) { [void]$m.Attachments.Add($env:GOI_ALLEGATO) }
+$scelto = ''
+$da = "$env:GOI_DA".ToLower()
+$dominio = if ($da -match '@') { $da.Split('@')[1] } else { 'openinformatica' }
+$conti = @($o.Session.Accounts)
+$c = $conti | Where-Object { "$($_.SmtpAddress)".ToLower() -eq $da } | Select-Object -First 1
+if (-not $c) { $c = $conti | Where-Object { "$($_.SmtpAddress)".ToLower().EndsWith('@' + $dominio) -or "$($_.DisplayName)".ToLower().Contains('openinformatica') } | Select-Object -First 1 }
+if ($c) { $m.SendUsingAccount = $c; $scelto = "$($c.SmtpAddress)" }
+$m.Display($false)
+Write-Output ("OK|" + $scelto)
+"#;
+            let out = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT])
+                .env("GOI_DA", &da).env("GOI_A", &a).env("GOI_OGGETTO", &oggetto).env("GOI_TESTO", &testo)
+                .env("GOI_ALLEGATO", allegato.unwrap_or_default())
+                .creation_flags(0x0800_0000)
+                .output()
+                .map_err(|e| format!("Impossibile avviare PowerShell: {e}"))?;
+            let testo_out = String::from_utf8_lossy(&out.stdout).to_string();
+            if let Some(r) = testo_out.lines().find_map(|l| l.trim().strip_prefix("OK|").map(|x| x.to_string())) { return Ok(r); }
+            if testo_out.contains("NO_OUTLOOK") { return Err("NO_OUTLOOK".into()); }
+            Err(format!("Outlook non ha aperto l'email: {}", String::from_utf8_lossy(&out.stderr).lines().take(3).collect::<Vec<_>>().join(" ")))
+        }).await.map_err(|e| e.to_string())?
+    }
+}
+
+/// Apre Esplora risorse con il file selezionato (solo dentro la cartella delle bollette).
+#[tauri::command]
+fn mostra_in_cartella(percorso: String, radice: String) -> Result<(), String> {
+    let p = std::fs::canonicalize(&percorso).map_err(|e| format!("File non trovato: {e}"))?;
+    let r = std::fs::canonicalize(&radice).map_err(|e| e.to_string())?;
+    if !p.starts_with(&r) { return Err("Percorso non consentito.".into()); }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let s = p.to_string_lossy().trim_start_matches(r"\\?\").to_string();
+        std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{s}\"")).spawn().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    { Err("Solo su Windows.".into()) }
+}
+
 /// Apre un file o una cartella con il programma predefinito di Windows (solo dentro la cartella delle bollette).
 #[tauri::command]
 fn apri_percorso(app: tauri::AppHandle, percorso: String, radice: String) -> Result<(), String> {
@@ -481,7 +543,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica, gmail_anteprima, leggi_file_bollette, crea_cartelle, rinomina_sottocartella, elenca_trimestri, sposta_file, togli_cartelle_vuote, crea_eml])
+        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica, gmail_anteprima, leggi_file_bollette, crea_cartelle, rinomina_sottocartella, elenca_trimestri, sposta_file, togli_cartelle_vuote, crea_eml, outlook_nuova_email, mostra_in_cartella])
         .run(tauri::generate_context!())
         .expect("errore all'avvio del gestionale");
 }

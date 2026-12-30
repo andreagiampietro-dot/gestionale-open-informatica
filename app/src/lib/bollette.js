@@ -352,3 +352,16 @@ export async function creaBozzaEmail(cartella, anno, q, da, a, oggetto, testo, z
   await invoke('apri_percorso', { percorso, radice: cartella })
   return percorso
 }
+
+/** Apre in Outlook classico un nuovo messaggio (solo mostrato, mai inviato). Se Outlook classico non c'è ripiega sul file .eml. */
+export async function apriEmailOutlook(cartella, anno, q, da, a, oggetto, testo, zipPercorso) {
+  try {
+    const conto = await invoke('outlook_nuova_email', { da, a, oggetto, testo: testo.replace(/\r?\n/g, '\r\n'), allegato: zipPercorso || null })
+    return { modo: 'outlook', conto }
+  } catch (e) {
+    if (!String(e).includes('NO_OUTLOOK')) throw e
+    const percorso = await creaBozzaEmail(cartella, anno, q, da, a, oggetto, testo, zipPercorso)
+    return { modo: 'eml', percorso }
+  }
+}
+export const mostraInCartella = (percorso, cartella) => invoke('mostra_in_cartella', { percorso, radice: cartella })
