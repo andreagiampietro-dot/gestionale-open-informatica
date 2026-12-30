@@ -287,6 +287,16 @@ pub fn cerca(c: &Credenziali, query: &str, massimo: usize) -> Result<Vec<Messagg
     Ok(out)
 }
 
+/// Contenuto di un allegato (per l'anteprima).
+pub fn leggi_allegato(c: &Credenziali, message_id: &str, attachment_id: &str) -> Result<Vec<u8>, String> {
+    let tok = token_accesso(c)?;
+    let r = get(&agente(), &tok, &format!("{API}/messages/{message_id}/attachments/{attachment_id}"))?;
+    let dati = r["data"].as_str().unwrap_or("");
+    base64::engine::general_purpose::URL_SAFE.decode(dati)
+        .or_else(|_| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(dati))
+        .map_err(|e| format!("Allegato non leggibile: {e}"))
+}
+
 /// Scarica gli allegati scelti e li salva nei percorsi indicati (le cartelle vengono create).
 pub fn salva(c: &Credenziali, voci: &[DaSalvare]) -> Result<usize, String> {
     let tok = token_accesso(c)?;

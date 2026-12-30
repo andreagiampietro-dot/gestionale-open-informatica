@@ -94,3 +94,8 @@ input::placeholder { text-overflow: ellipsis; }
 .spezza { word-break: break-all; }
 .pallino-menu { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; }
 .pallino-menu.rosso { background: #ff6b6b; } .pallino-menu.arancio { background: #ffb347; }
+.riga-pdf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0; }
+.riga-pdf .percorso { flex-basis: 100%; font-size: 11px; }
+button.icona { padding: 1px 5px; font-size: 13px; line-height: 1.2; }
+.finestra.anteprima { width: min(1100px, 96vw); height: 88vh; max-height: 88vh; display: flex; flex-direction: column; }
+.finestra.anteprima iframe { flex: 1; width: 100%; border: 1px solid var(--bordo); border-radius: 6px; background: #fff; }

@@ -6,7 +6,8 @@ import { dataIt } from '../lib/costanti.js'
 import {
   fornitori, salvaFornitori, FORNITORI_PREDEFINITI, periodo, cercaBollette, salvaPdf, credenzialiGmail,
   salvaCredenzialiGmail, collegaGmail, apriPdf,
-  vociManuali, salvaVociManuali, aggiungiDocumenti, elencaTrimestre, apriPercorso, cartellaTrimestre, creaZipTrimestre, pulisci, scegliCartella, cartellaBollette, salvaCartellaBollette,
+  vociManuali, salvaVociManuali, aggiungiDocumenti, elencaTrimestre, apriPercorso, cartellaTrimestre, creaZipTrimestre, pulisci,
+  percorsiPdf, preparaCartelle, rinominaCartellaFornitore, cartellaFornitore, urlAnteprimaAllegato, urlAnteprimaFile, anteprimaPossibile, scegliCartella, cartellaBollette, salvaCartellaBollette,
 } from '../lib/bollette.js'
 
 // trimestre proposto: quello in corso
@@ -28,6 +29,7 @@ async function cerca() {
   try {
     const r = await cercaBollette(anno.value, q.value, (t) => { occupato.value = 'Ricerca: ' + t })
     risultato.value = r
+    if (cartella.value) { await preparaCartelle(cartella.value, anno.value, q.value).catch(() => {}); await aggiornaCartella() }
     scelti.value = new Set(r.righe.filter((x) => x.pdf.length).map((x) => x.id))
   } catch (e) {
     errore.value = e?.message || String(e)
@@ -56,6 +58,35 @@ function alterna(id) {
 const mittente = (m) => m.replace(/<.*>/, '').replace(/"/g, '').trim() || m
 const kb = (b) => (b ? Math.max(1, Math.round(b / 1024)) + ' KB' : '')
 
+// percorsi già presenti nella cartella del trimestre (per il segno "salvato")
+const norm = (p) => String(p).replaceAll('/', '\\').toLowerCase()
+const giaSalvati = computed(() => new Set(contenuto.value.map((f) => norm(f.percorso))))
+const percorsiRiga = (r) => (cartella.value && risultato.value ? percorsiPdf(risultato.value, r, cartella.value) : [])
+const salvato = (r, i) => giaSalvati.value.has(norm(percorsiRiga(r)[i] || ''))
+const relativo = (p) => p.slice(cartella.value.replace(/[\\/]+$/, '').length + 1)
+async function salvaUno(r, a) {
+  msgSalva.value = ''
+  if (!cartella.value) await cambiaCartella()
+  if (!cartella.value) return
+  try {
+    const x = await salvaPdf(risultato.value, [r], cartella.value, new Set([...giaSalvati.value].map(norm)), a)
+    await aggiornaCartella()
+    msgSalva.value = x.n ? `Salvato: ${a.nome}` : 'Era già salvato.'
+  } catch (e) { msgSalva.value = 'Errore: ' + (e?.message || e) }
+}
+// anteprima nel gestionale
+const anteprima = ref(null) // { titolo, url, errore }
+async function vedi(titolo, carica) {
+  anteprima.value = { titolo, url: '', errore: '' }
+  try { anteprima.value.url = await carica() } catch (e) { anteprima.value.errore = e?.message || String(e) }
+}
+function chiudiAnteprima() {
+  if (anteprima.value?.url) URL.revokeObjectURL(anteprima.value.url)
+  anteprima.value = null
+}
+const vediAllegato = (r, a) => vedi(`${r.fornitore} · ${a.nome}`, () => urlAnteprimaAllegato(r, a))
+const vediFile = (f) => vedi(`${f.voce} · ${f.nome}`, () => urlAnteprimaFile(f.percorso, cartella.value))
+
 async function apriAllegato(r, a) {
   try { await apriPdf(r, a) } catch (e) { msgSalva.value = 'Errore: ' + (e?.message || e) }
 }
@@ -65,7 +96,13 @@ const cartella = ref(cartellaBollette())
 const msgSalva = ref('')
 async function cambiaCartella() {
   const c = await scegliCartella(cartella.value)
-  if (c) { cartella.value = c; await salvaCartellaBollette(c); await aggiornaCartella() }
+  if (c) {
+    cartella.value = c
+    await salvaCartellaBollette(c)
+    const n = await preparaCartelle(c, anno.value, q.value).catch(() => 0)
+    await aggiornaCartella()
+    msgCart.value = n ? `Create ${n} cartelle in ${cartellaTrimestre(c, anno.value, q.value)} (una per fornitore e per documento).` : ''
+  }
 }
 
 // --- cartella del trimestre: PDF dalla posta + documenti aggiunti a mano
@@ -75,7 +112,7 @@ async function aggiornaCartella() {
   if (!desktop || !cartella.value) { contenuto.value = []; return }
   try { contenuto.value = await elencaTrimestre(cartella.value, anno.value, q.value) } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
 }
-watch([anno, q], aggiornaCartella)
+watch([anno, q], async () => { if (cartella.value) await preparaCartelle(cartella.value, anno.value, q.value).catch(() => {}); await aggiornaCartella() })
 const voci = ref(vociManuali())
 const altraVoce = ref('')
 const perVoce = computed(() => {
@@ -109,7 +146,7 @@ async function apri(percorso) {
   try { await apriPercorso(percorso, cartella.value) } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
 }
 // voci e fornitori attivi che non hanno ancora file nella cartella del trimestre
-const mancanti = computed(() => [...fornitori().filter((f) => f.attivo).map((f) => pulisci(f.nome)), ...voci.value.map(pulisci)]
+const mancanti = computed(() => [...elenco.value.filter((f) => f.attivo).map(cartellaFornitore), ...voci.value.map(pulisci)]
   .filter((v, i, a) => a.indexOf(v) === i && !perVoce.value.get(v.toLowerCase())))
 const zip = ref(null)
 async function creaZip() {
@@ -129,9 +166,9 @@ async function salva() {
   if (!cartella.value) return
   occupato.value = 'Scarico dei PDF…'
   try {
-    const r = await salvaPdf(risultato.value, risultato.value.righe.filter((x) => scelti.value.has(x.id)), cartella.value)
+    const r = await salvaPdf(risultato.value, risultato.value.righe.filter((x) => scelti.value.has(x.id)), cartella.value, giaSalvati.value)
     await aggiornaCartella()
-    msgSalva.value = r.n ? `Salvati ${r.n} PDF in ${r.cartella}, una cartella per fornitore.` : 'Nessun PDF da salvare.'
+    msgSalva.value = r.n ? `Salvati ${r.n} PDF in ${r.cartella}, una cartella per fornitore.` : 'Erano già tutti salvati.'
   } catch (e) {
     msgSalva.value = 'Errore: ' + (e?.message || e)
   }
@@ -150,9 +187,17 @@ const elenco = ref(fornitori())
 const modFornitori = ref(false)
 const msgF = ref('')
 async function salvaF() {
+  const prima = new Map(fornitori().map((f) => [f.nome, cartellaFornitore(f)]))
   await salvaFornitori(elenco.value)
   elenco.value = fornitori()
-  msgF.value = 'Elenco salvato.'
+  let spostati = 0
+  for (const f of elenco.value) {
+    const v = prima.get(f.nome)
+    if (v && v !== cartellaFornitore(f)) spostati += await rinominaCartellaFornitore(cartella.value, v, cartellaFornitore(f)).catch(() => 0)
+  }
+  if (cartella.value) await preparaCartelle(cartella.value, anno.value, q.value).catch(() => {})
+  await aggiornaCartella()
+  msgF.value = 'Elenco salvato.' + (spostati ? ` ${spostati} file già salvati spostati nelle cartelle con il nuovo nome.` : '')
   modFornitori.value = false
 }
 function ripristina() { elenco.value = FORNITORI_PREDEFINITI.map((f) => ({ ...f })) }
@@ -249,8 +294,13 @@ async function scollega() {
                 <td :title="r.mittente">{{ mittente(r.mittente) }}</td>
                 <td :title="r.anteprima">{{ r.oggetto }}</td>
                 <td>
-                  <div v-for="a in r.pdf" :key="a.attachment_id">
-                    <a href="#" title="Apri il PDF" @click.prevent="apriAllegato(r, a)">📄 {{ a.nome }}</a> <span class="muto">{{ kb(a.dimensione) }}</span>
+                  <div v-for="(a, i) in r.pdf" :key="a.attachment_id" class="riga-pdf">
+                    <button type="button" class="icona" title="Anteprima" @click="vediAllegato(r, a)">🔍</button>
+                    <a href="#" title="Apri con il programma predefinito" @click.prevent="apriAllegato(r, a)">📄 {{ a.nome }}</a>
+                    <span class="muto">{{ kb(a.dimensione) }}</span>
+                    <span v-if="salvato(r, i)" class="badge verde" :title="percorsiRiga(r)[i]">✓ salvato</span>
+                    <button v-else type="button" class="piccolo" :title="cartella ? 'Salva in ' + percorsiRiga(r)[i] : 'Scegli prima la cartella'" @click="salvaUno(r, a)">Salva</button>
+                    <div v-if="cartella" class="muto percorso">→ {{ relativo(percorsiRiga(r)[i]) }}</div>
                   </div>
                   <span v-if="!r.pdf.length" class="badge">nessun PDF</span>
                   <div v-if="r.altri.length" class="muto">altri allegati: {{ r.altri.map((a) => a.nome).join(', ') }}</div>
@@ -273,6 +323,7 @@ async function scollega() {
           <button v-if="cartella && contenuto.length" class="primario" @click="creaZip">Crea pacchetto per la commercialista (ZIP)</button>
         </div>
       </div>
+      <p v-if="cartella" class="muto">Struttura: <b>{{ cartella }}</b> → <b>{{ anno }}-T{{ q }}</b> → una cartella per fornitore (📁 nomi modificabili nell'elenco fornitori) e per documento.</p>
       <p class="muto">Qui finiscono i PDF salvati dalla posta e i documenti che non arrivano per email (TARI, SMAT, assicurazioni, bollo…), ognuno nella sua sottocartella. Aggiungendo un documento il file viene copiato: l'originale resta dov'è.</p>
       <div class="filtri">
         <span v-for="v in voci" :key="v" class="badge" :class="perVoce.get(v.toLowerCase()) ? 'verde' : ''" style="font-size:13px;padding:4px 8px">
@@ -292,7 +343,8 @@ async function scollega() {
         <tbody>
           <tr v-for="f in contenuto" :key="f.percorso">
             <td>{{ f.voce || '—' }}</td>
-            <td><a href="#" @click.prevent="apri(f.percorso)">{{ f.nome }}</a></td>
+            <td class="riga-pdf"><button v-if="anteprimaPossibile(f.nome)" type="button" class="icona" title="Anteprima" @click="vediFile(f)">🔍</button>
+              <a href="#" title="Apri con il programma predefinito" @click.prevent="apri(f.percorso)">{{ f.nome }}</a></td>
             <td class="num muto">{{ kb(f.dimensione) }}</td>
           </tr>
         </tbody>
@@ -309,7 +361,7 @@ async function scollega() {
           <table>
             <tbody>
               <tr v-for="f in elenco" :key="f.nome" :class="{ muto: !f.attivo }">
-                <td>{{ f.attivo ? '✓' : '–' }}</td><td>{{ f.nome }}</td><td>{{ f.cerca }}</td>
+                <td>{{ f.attivo ? '✓' : '–' }}</td><td>{{ f.nome }}</td><td class="muto">📁 {{ cartellaFornitore(f) }}</td><td>{{ f.cerca }}</td>
               </tr>
             </tbody>
           </table>
@@ -317,11 +369,12 @@ async function scollega() {
         </template>
         <template v-else>
           <table>
-            <thead><tr><th>Attivo</th><th>Nome</th><th>Indirizzo o ricerca</th><th>Nota</th><th></th></tr></thead>
+            <thead><tr><th>Attivo</th><th>Nome</th><th>Cartella</th><th>Indirizzo o ricerca</th><th>Nota</th><th></th></tr></thead>
             <tbody>
               <tr v-for="(f, i) in elenco" :key="i">
                 <td><input type="checkbox" v-model="f.attivo" /></td>
                 <td><input v-model="f.nome" style="width:120px" /></td>
+                <td><input v-model="f.cartella" style="width:120px" :placeholder="f.nome" title="Nome della sottocartella dove vanno i PDF" /></td>
                 <td><input v-model="f.cerca" style="width:100%" /></td>
                 <td><input v-model="f.nota" style="width:100%" /></td>
                 <td><button class="piccolo" title="Togli" @click="elenco.splice(i, 1)">✕</button></td>
@@ -359,4 +412,12 @@ async function scollega() {
       </div>
     </div>
   </template>
+  <div v-if="anteprima" class="velo" @click.self="chiudiAnteprima">
+    <div class="finestra anteprima">
+      <div class="intestazione" style="margin-bottom:8px"><b>{{ anteprima.titolo }}</b><div class="destra"><button @click="chiudiAnteprima">Chiudi</button></div></div>
+      <p v-if="anteprima.errore" class="errore">{{ anteprima.errore }}</p>
+      <p v-else-if="!anteprima.url" class="muto">Caricamento…</p>
+      <iframe v-else :src="anteprima.url" title="Anteprima"></iframe>
+    </div>
+  </div>
 </template>

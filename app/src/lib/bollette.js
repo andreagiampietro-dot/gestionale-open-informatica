@@ -22,11 +22,15 @@ export function fornitori() {
 }
 export function salvaFornitori(elenco) {
   const pulito = elenco.filter((f) => f.nome?.trim() && f.cerca?.trim())
-    .map((f) => ({ nome: f.nome.trim(), cerca: f.cerca.trim(), attivo: !!f.attivo, nota: f.nota?.trim() || '' }))
+    .map((f) => ({ nome: f.nome.trim(), cerca: f.cerca.trim(), attivo: !!f.attivo, nota: f.nota?.trim() || '', cartella: f.cartella?.trim() || '' }))
   return salvaImpostazione('bollette_fornitori', JSON.stringify(pulito))
 }
 
 /** Primo e ultimo giorno di un trimestre (q = 1..4). */
+/** Nome della sottocartella di un fornitore (personalizzabile, altrimenti il nome). */
+export const cartellaFornitore = (f) => pulisci(f?.cartella || f?.nome || 'Altro')
+const fornitorePerNome = (nome) => fornitori().find((f) => f.nome === nome)
+
 export function periodo(anno, q) {
   const m = (q - 1) * 3
   const dal = new Date(Date.UTC(anno, m, 1))
@@ -104,26 +108,65 @@ export async function cercaBollette(anno, q, avanzamento = () => {}) {
 export const pulisci = (s) => String(s).replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
 
 /** Salva i PDF delle righe scelte in <cartella>/<anno>-T<q>/<fornitore>/<data> - <nome>.pdf. Restituisce il numero di file. */
-export async function salvaPdf(risultato, scelte, cartella) {
-  const c = await credenzialiGmail()
+/** Percorso in cui va salvato ciascun PDF di una riga: <cartella>/<anno>-T<q>/<cartella fornitore>/<data> - <nome>.pdf */
+export function percorsiPdf(risultato, r, cartella) {
   const sep = cartella.includes('\\') ? '\\' : '/'
+  const dir = [cartella.replace(/[\\/]+$/, ''), `${risultato.anno}-T${risultato.q}`, cartellaFornitore(fornitorePerNome(r.fornitore) || { nome: r.fornitore })].join(sep)
   const usati = new Set()
+  return r.pdf.map((a) => {
+    let nome = `${r.data} - ${pulisci(a.nome)}`
+    if (!/\.pdf$/i.test(nome)) nome += '.pdf'
+    let p = dir + sep + nome
+    for (let k = 2; usati.has(p.toLowerCase()); k++) p = dir + sep + nome.replace(/\.pdf$/i, ` (${k}).pdf`)
+    usati.add(p.toLowerCase())
+    return p
+  })
+}
+
+/** Salva i PDF scelti (righe intere o un solo allegato). I file già presenti con lo stesso nome non vengono riscaricati. */
+export async function salvaPdf(risultato, scelte, cartella, giaSalvati = new Set(), soloAllegato = null) {
+  const c = await credenzialiGmail()
   const voci = []
   for (const r of scelte) {
-    for (const a of r.pdf) {
-      let nome = `${r.data} - ${pulisci(a.nome)}`
-      if (!/\.pdf$/i.test(nome)) nome += '.pdf'
-      const dir = [cartella.replace(/[\\/]+$/, ''), `${risultato.anno}-T${risultato.q}`, pulisci(r.fornitore)].join(sep)
-      let percorso = dir + sep + nome
-      for (let k = 2; usati.has(percorso.toLowerCase()); k++) percorso = dir + sep + nome.replace(/\.pdf$/i, ` (${k}).pdf`)
-      usati.add(percorso.toLowerCase())
-      voci.push({ message_id: r.id, attachment_id: a.attachment_id, percorso })
-    }
+    const percorsi = percorsiPdf(risultato, r, cartella)
+    r.pdf.forEach((a, i) => {
+      if (soloAllegato && a !== soloAllegato) return
+      if (giaSalvati.has(percorsi[i].toLowerCase())) return
+      voci.push({ message_id: r.id, attachment_id: a.attachment_id, percorso: percorsi[i] })
+    })
   }
-  if (!voci.length) return { n: 0, cartella }
+  const dir = cartellaTrimestre(cartella, risultato.anno, risultato.q)
+  if (!voci.length) return { n: 0, cartella: dir }
   const n = await invoke('gmail_salva', { credenziali: c, voci })
-  return { n, cartella: [cartella.replace(/[\\/]+$/, ''), `${risultato.anno}-T${risultato.q}`].join(sep) }
+  return { n, cartella: dir }
 }
+
+/** Crea subito le sottocartelle del trimestre: una per fornitore attivo e una per ogni voce aggiunta a mano. */
+export async function preparaCartelle(cartella, anno, q) {
+  if (!cartella) return 0
+  const nomi = [...fornitori().filter((f) => f.attivo).map(cartellaFornitore), ...vociManuali().map(pulisci)]
+  return invoke('crea_cartelle', { base: cartellaTrimestre(cartella, anno, q), nomi: [...new Set(nomi)] })
+}
+
+/** Nome cartella di un fornitore cambiato: sposta i file già salvati in tutti i trimestri. */
+export async function rinominaCartellaFornitore(cartella, vecchio, nuovo) {
+  if (!cartella || !vecchio || vecchio === nuovo) return 0
+  return invoke('rinomina_sottocartella', { base: cartella, vecchio, nuovo })
+}
+
+/** Anteprima: byte del PDF allegato (dalla posta) o di un file della cartella. Restituisce un URL blob. */
+export async function urlAnteprimaAllegato(r, a) {
+  const c = await credenzialiGmail()
+  const b = await invoke('gmail_anteprima', { credenziali: c, messageId: r.id, attachmentId: a.attachment_id })
+  return URL.createObjectURL(new Blob([b], { type: 'application/pdf' }))
+}
+export async function urlAnteprimaFile(percorso, cartella) {
+  const b = await invoke('leggi_file_bollette', { percorso, radice: cartella })
+  const est = percorso.split('.').pop().toLowerCase()
+  const tipo = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', txt: 'text/plain' }[est] || 'application/octet-stream'
+  return URL.createObjectURL(new Blob([b], { type: tipo }))
+}
+export const anteprimaPossibile = (nome) => /\.(pdf|png|jpe?g|txt)$/i.test(nome)
 
 export async function scegliCartella(attuale) {
   const { open } = await import('@tauri-apps/plugin-dialog')

@@ -185,6 +185,66 @@ async fn zip_cartella(cartella: String, destinazione: String) -> Result<usize, S
     .map_err(|e| e.to_string())?
 }
 
+/// Anteprima di un PDF allegato: restituisce i byte (senza salvarlo).
+#[tauri::command]
+async fn gmail_anteprima(credenziali: posta::Credenziali, message_id: String, attachment_id: String) -> Result<tauri::ipc::Response, String> {
+    let b = tauri::async_runtime::spawn_blocking(move || posta::leggi_allegato(&credenziali, &message_id, &attachment_id))
+        .await.map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(b))
+}
+
+/// Legge un file della cartella bollette (per l'anteprima dei documenti salvati o aggiunti a mano).
+#[tauri::command]
+fn leggi_file_bollette(percorso: String, radice: String) -> Result<tauri::ipc::Response, String> {
+    let p = std::fs::canonicalize(&percorso).map_err(|e| e.to_string())?;
+    let r = std::fs::canonicalize(&radice).map_err(|e| e.to_string())?;
+    if !p.starts_with(&r) { return Err("Percorso non consentito.".into()); }
+    Ok(tauri::ipc::Response::new(std::fs::read(&p).map_err(|e| e.to_string())?))
+}
+
+/// Crea le sottocartelle (una per fornitore o voce) nella cartella del trimestre.
+#[tauri::command]
+fn crea_cartelle(base: String, nomi: Vec<String>) -> Result<usize, String> {
+    let b = std::path::Path::new(&base);
+    let mut n = 0;
+    for x in nomi {
+        let d = b.join(x.trim());
+        if x.trim().is_empty() || d.exists() { continue; }
+        std::fs::create_dir_all(&d).map_err(|e| format!("Impossibile creare {}: {e}", d.display()))?;
+        n += 1;
+    }
+    Ok(n)
+}
+
+/// Nome cartella di un fornitore cambiato: in ogni trimestre sposta i file da <vecchio> a <nuovo> (senza sovrascrivere).
+#[tauri::command]
+fn rinomina_sottocartella(base: String, vecchio: String, nuovo: String) -> Result<usize, String> {
+    let b = std::path::Path::new(&base);
+    if !b.is_dir() || vecchio.trim().is_empty() || nuovo.trim().is_empty() || vecchio == nuovo { return Ok(0); }
+    let mut n = 0;
+    for t in std::fs::read_dir(b).map_err(|e| e.to_string())?.filter_map(|x| x.ok()).map(|x| x.path()).filter(|p| p.is_dir()) {
+        let da = t.join(vecchio.trim());
+        if !da.is_dir() { continue; }
+        let a = t.join(nuovo.trim());
+        if !a.exists() && std::fs::rename(&da, &a).is_ok() {
+            n += std::fs::read_dir(&a).map(|r| r.count()).unwrap_or(0);
+            continue;
+        }
+        std::fs::create_dir_all(&a).map_err(|e| e.to_string())?;
+        for f in std::fs::read_dir(&da).map_err(|e| e.to_string())?.filter_map(|x| x.ok()).map(|x| x.path()) {
+            let nome = f.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let (base_n, est) = match nome.rsplit_once('.') { Some((x, e)) => (x.to_string(), format!(".{e}")), None => (nome.clone(), String::new()) };
+            let mut dest = a.join(&nome);
+            let mut k = 2;
+            while dest.exists() { dest = a.join(format!("{base_n} ({k}){est}")); k += 1; }
+            std::fs::rename(&f, &dest).map_err(|e| format!("Impossibile spostare {nome}: {e}"))?;
+            n += 1;
+        }
+        let _ = std::fs::remove_dir(&da); // solo se vuota
+    }
+    Ok(n)
+}
+
 fn cartella_temporanea(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let d = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("backup");
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
@@ -312,7 +372,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica])
+        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica, gmail_anteprima, leggi_file_bollette, crea_cartelle, rinomina_sottocartella])
         .run(tauri::generate_context!())
         .expect("errore all'avvio del gestionale");
 }
