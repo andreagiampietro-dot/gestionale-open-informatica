@@ -20,7 +20,8 @@ export function fornitori() {
   } catch { /* elenco non valido: si usa quello predefinito */ }
   return FORNITORI_PREDEFINITI.map((f) => ({ ...f }))
 }
-export function salvaFornitori(elenco) {
+export async function salvaFornitori(elenco) {
+  await ricordaNomi(fornitori().flatMap((f) => [cartellaFornitore(f), pulisci(f.nome)]))
   const pulito = elenco.filter((f) => f.nome?.trim() && f.cerca?.trim())
     .map((f) => ({ nome: f.nome.trim(), cerca: f.cerca.trim(), attivo: !!f.attivo, nota: f.nota?.trim() || '', cartella: f.cartella?.trim() || '' }))
   return salvaImpostazione('bollette_fornitori', JSON.stringify(pulito))
@@ -236,7 +237,18 @@ export function vociManuali() {
   } catch { /* si usa l'elenco iniziale */ }
   return [...VOCI_PREDEFINITE]
 }
-export const salvaVociManuali = (v) => salvaImpostazione('bollette_voci', JSON.stringify([...new Set(v.map((x) => x.trim()).filter(Boolean))]))
+export async function salvaVociManuali(v) {
+  await ricordaNomi([...vociManuali().map(pulisci), ...v.map(pulisci)])
+  return salvaImpostazione('bollette_voci', JSON.stringify([...new Set(v.map((x) => x.trim()).filter(Boolean))]))
+}
+/** Nomi di sottocartella usati dal gestionale (voci e fornitori, anche quelli poi tolti): servono per togliere le cartelle vuote. */
+export function nomiUsati() {
+  try { const v = JSON.parse(impostazione('bollette_nomi_usati') || '[]'); return Array.isArray(v) ? v : [] } catch { return [] }
+}
+export async function ricordaNomi(nomi) {
+  const v = [...new Set([...nomiUsati(), ...nomi.filter(Boolean)])]
+  if (v.length !== nomiUsati().length) await salvaImpostazione('bollette_nomi_usati', JSON.stringify(v))
+}
 
 export function cartellaTrimestre(cartella, anno, q) {
   const sep = cartella.includes('\\') ? '\\' : '/'
@@ -299,7 +311,9 @@ export async function zipRifatto(t) {
 /** Toglie le sottocartelle vuote create dal gestionale: nello ZIP e sul PC restano solo quelle con dei file. */
 export function togliCartelleVuote(cartella) {
   if (!cartella) return Promise.resolve(0)
-  const nomi = [...fornitori().map(cartellaFornitore), ...fornitori().map((f) => pulisci(f.nome)), ...vociManuali().map(pulisci)]
+  // anche i nomi tolti dall'elenco nel frattempo (le cartelle vuote create dalla 0.3.2 restavano orfane)
+  const nomi = [...fornitori().map(cartellaFornitore), ...fornitori().map((f) => pulisci(f.nome)), ...vociManuali().map(pulisci),
+    ...FORNITORI_PREDEFINITI.map((f) => pulisci(f.nome)), ...VOCI_PREDEFINITE.map(pulisci), ...nomiUsati()]
   return invoke('togli_cartelle_vuote', { radice: cartella, nomi: [...new Set(nomi)] })
 }
 

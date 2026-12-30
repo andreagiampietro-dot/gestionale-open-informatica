@@ -233,6 +233,7 @@ async function aggiungi(voce) {
 async function togliVoce(v) {
   voci.value = voci.value.filter((x) => x !== v)
   await salvaVociManuali(voci.value)
+  await togliCartelleVuote(cartella.value).catch(() => 0)
 }
 async function apri(percorso) {
   try { await apriPercorso(percorso, cartella.value) } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }

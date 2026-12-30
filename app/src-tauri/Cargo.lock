@@ -1836,7 +1836,7 @@ dependencies = [
 
 [[package]]
 name = "gestionale-open-informatica"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "aes-gcm 0.10.3",
  "base64 0.22.1",
