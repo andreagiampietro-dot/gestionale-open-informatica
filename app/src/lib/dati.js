@@ -155,7 +155,7 @@ function avviaControlloInattivita() {
 }
 
 // Segreti che restano solo su questo PC, cifrati con la password locale (mai sincronizzati col server)
-const SEGRETI_LOCALI = ['gmail']
+const SEGRETI_LOCALI = ['gmail', 'backup_remoto']
 const segretiLetti = {}
 /** Legge un segreto locale (app Windows). */
 export async function segretoLocale(k) {
@@ -184,6 +184,63 @@ async function preparaChiaveLocale(password, nome) {
   await locale.scriviMeta('sale', sale)
   await locale.scriviMeta('verifica', await creaVerifica(chiave))
   await locale.scriviMeta('email', nome)
+}
+
+// ---------------- App Windows: backup completo e ripristino ----------------
+
+/** Controlla che la password sia quella locale attuale (serve per cifrare il backup). */
+export async function controllaPasswordLocale(password) {
+  const chiave = await derivaChiave(password, await locale.meta('sale'))
+  return controllaVerifica(chiave, await locale.meta('verifica'))
+}
+
+/** Tutti i dati del PC in un JSON: tabelle (anche righe cancellate), utente, server, segreti locali. */
+export async function datiPerBackup() {
+  for (const k of SEGRETI_LOCALI) await segretoLocale(k)
+  return JSON.stringify({
+    formato: 1,
+    creato_il: new Date().toISOString(),
+    utente: stato.utente,
+    account: stato.account,
+    token: token(),
+    segreti: Object.fromEntries(SEGRETI_LOCALI.map((k) => [k, segretiLetti[k] || null])),
+    rev: stato.rev,
+    in_uscita: [...stato.inUscita],
+    tabelle: Object.fromEntries(Object.keys(COLONNE).map((t) => [t, Object.values(stato.tabelle[t])])),
+  })
+}
+
+/**
+ * Ripristino da backup: sostituisce TUTTI i dati di questo PC con quelli del backup.
+ * Da qui in poi la password locale è quella con cui era protetto il backup.
+ */
+export async function ripristinaBackup(testo, password) {
+  const b = JSON.parse(testo)
+  if (b.formato !== 1 || !b.tabelle) throw new Error('Formato del backup non riconosciuto.')
+  if (password.length < 8) throw new Error('Password troppo corta.')
+  if (timerSync) { clearInterval(timerSync); timerSync = null }
+  await locale.svuota()
+  for (const t of Object.keys(COLONNE)) {
+    stato.tabelle[t] = {}
+    for (const r of b.tabelle[t] || []) stato.tabelle[t][r.id] = r
+  }
+  stato.utente = b.utente || { nome: 'Andrea', locale: true }
+  stato.account = b.account || null
+  impostaToken(b.token || null)
+  for (const k of SEGRETI_LOCALI) segretiLetti[k] = b.segreti?.[k] || null
+  await preparaChiaveLocale(password, stato.utente.nome)
+  await locale.scriviMetaCifrato('utente', JSON.stringify(stato.utente))
+  stato.rev = Number(b.rev) || 0
+  await locale.impostaRev(stato.rev)
+  stato.inUscita = new Set(b.in_uscita || [])
+  for (const x of stato.inUscita) {
+    const [t, id] = x.split('|')
+    await locale.segnaInUscita(t, id)
+  }
+  stato.primoAvvio = false
+  stato.bloccato = false
+  avviaControlloInattivita()
+  if (token()) { sincronizza().catch(() => {}); avviaSyncPeriodica() }
 }
 
 /** Cambio della password locale dell'app Windows. */
@@ -434,12 +491,23 @@ export function perCliente(tabella, clienteId) {
 
 // Impostazioni condivise (tabella impostazioni, id fisso per chiave)
 const ID_IMPOSTAZIONI = { link_man: '00000000-0000-4000-8000-0000000011a1', ultimo_import_easyfatt: '00000000-0000-4000-8000-0000000011a2' }
+// impostazione per chiave: le due storiche hanno un id fisso, le altre un id stabile ricavato dalla chiave
+function rigaImpostazione(chiave) {
+  const fissa = stato.tabelle.impostazioni[ID_IMPOSTAZIONI[chiave]]
+  if (fissa) return fissa
+  let r = null
+  for (const x of Object.values(stato.tabelle.impostazioni)) {
+    if (x.chiave === chiave && (!r || (x.updated_at || 0) > (r.updated_at || 0))) r = x
+  }
+  return r
+}
 export function impostazione(chiave) {
-  const r = stato.tabelle.impostazioni[ID_IMPOSTAZIONI[chiave]]
+  const r = rigaImpostazione(chiave)
   return r && !r.deleted ? r.valore : null
 }
-export function salvaImpostazione(chiave, valore) {
-  return salva('impostazioni', { id: ID_IMPOSTAZIONI[chiave], chiave, valore })
+export async function salvaImpostazione(chiave, valore) {
+  const id = ID_IMPOSTAZIONI[chiave] || rigaImpostazione(chiave)?.id || await idStabile('impostazioni', chiave)
+  return salva('impostazioni', { id, chiave, valore })
 }
 
 export function catalogoAttivo() {

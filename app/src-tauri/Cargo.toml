@@ -1,6 +1,6 @@
 [package]
 name = "gestionale-open-informatica"
-version = "0.2.10"
+version = "0.3.0"
 description = "Gestionale clienti Open Informatica"
 authors = ["Open Informatica"]
 edition = "2021"
@@ -25,6 +25,12 @@ ureq = { version = "2", features = ["json"] }
 base64 = "0.22"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
+aes-gcm = "0.10"
+russh = { version = "0.67", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-dh", "key-ecdsa", "key-rsa", "hash-sha1"] }
+russh-sftp = "4"
+suppaftp = "13"
+tokio = { version = "1", features = ["fs", "io-util", "time", "rt"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 getrandom = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
@@ -33,3 +39,6 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

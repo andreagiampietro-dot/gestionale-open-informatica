@@ -1,3 +1,5 @@
+mod backup;
+mod remoto;
 mod easyfatt;
 mod posta;
 
@@ -182,6 +184,70 @@ async fn zip_cartella(cartella: String, destinazione: String) -> Result<usize, S
     .map_err(|e| e.to_string())?
 }
 
+/// Crea il backup completo cifrato (dati + cartella documenti).
+#[tauri::command]
+async fn crea_backup(destinazione: String, password: String, dati: String, documenti: Option<String>) -> Result<backup::EsitoBackup, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let doc = documenti.filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+        backup::crea(destinazione.as_ref(), &password, &dati, doc.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Apre un backup con la password e restituisce i dati (i documenti si estraggono a parte).
+#[tauri::command]
+async fn leggi_backup(percorso: String, password: String) -> Result<backup::Letto, String> {
+    tauri::async_runtime::spawn_blocking(move || backup::leggi(percorso.as_ref(), &password))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Estrae i documenti del backup nella cartella scelta (senza sovrascrivere file esistenti).
+#[tauri::command]
+async fn estrai_documenti_backup(percorso: String, password: String, cartella: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || backup::estrai_documenti(percorso.as_ref(), &password, cartella.as_ref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn cartella_temporanea(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let d = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("backup");
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d)
+}
+
+/// Crea il backup in una cartella temporanea e lo invia al server FTP/SFTP; poi cancella la copia locale.
+#[tauri::command]
+async fn backup_remoto(app: tauri::AppHandle, conf: remoto::Conf, nome: String, password: String, dati: String, documenti: Option<String>)
+    -> Result<serde_json::Value, String> {
+    let tmp = cartella_temporanea(&app)?.join(&nome);
+    let t = tmp.clone();
+    let esito = tauri::async_runtime::spawn_blocking(move || {
+        let doc = documenti.filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+        backup::crea(&t, &password, &dati, doc.as_deref())
+    }).await.map_err(|e| e.to_string())??;
+    let invio = remoto::carica(conf, tmp.to_string_lossy().to_string(), nome).await;
+    let _ = std::fs::remove_file(&tmp);
+    let invio = invio?;
+    Ok(serde_json::json!({ "documenti": esito.documenti, "byte": esito.byte, "impronta": invio.impronta }))
+}
+
+/// Elenca i backup (.oibak) presenti sul server.
+#[tauri::command]
+async fn elenca_remoto(conf: remoto::Conf) -> Result<remoto::Esito, String> {
+    remoto::elenca(conf).await
+}
+
+/// Scarica un backup dal server in una cartella temporanea e restituisce il percorso locale.
+#[tauri::command]
+async fn scarica_remoto(app: tauri::AppHandle, conf: remoto::Conf, nome: String) -> Result<String, String> {
+    let pulito: String = nome.chars().filter(|c| !"\\/:*?\"<>|".contains(*c)).collect();
+    let p = cartella_temporanea(&app)?.join(pulito).to_string_lossy().to_string();
+    remoto::scarica(conf, nome, p.clone()).await?;
+    Ok(p)
+}
+
 fn libreria_firebird(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     if let Ok(p) = std::env::var("GESTIONALE_FBEMBED") {
         return Ok(p.into());
@@ -201,7 +267,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella])
+        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, crea_backup, leggi_backup, estrai_documenti_backup, backup_remoto, elenca_remoto, scarica_remoto])
         .run(tauri::generate_context!())
         .expect("errore all'avvio del gestionale");
 }

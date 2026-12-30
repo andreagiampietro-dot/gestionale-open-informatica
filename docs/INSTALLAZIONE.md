@@ -166,3 +166,16 @@ assicurazioni, bollo…): "+ aggiungi" copia i file scelti in `<cartella>\<anno>
 
 Il permesso resta cifrato con la password locale, solo su quel PC (non va sul server). Per revocarlo: pulsante "Scollega"
 oppure https://myaccount.google.com/permissions.
+
+## 11. Backup completo e passaggio a un altro PC (app Windows)
+
+*Impostazioni → Backup completo*: crea un unico file cifrato `.oibak` con tutti i dati, le impostazioni, le correzioni,
+la cassaforte e la cartella delle bollette (documenti dei trimestri). Si cifra con la **password locale** (AES-256-GCM,
+PBKDF2 600.000 iterazioni): senza quella password il backup non si apre. La cassaforte resta protetta anche dalla sua frase segreta.
+
+- **Crea backup in una cartella…** chiede ogni volta dove salvarlo: cartella del PC, NAS (anche `\\server\cartella`) o Google Drive per desktop.
+- **Crea backup sul server**: invio a un server **SFTP** (consigliato; al primo collegamento si memorizza l'impronta del server)
+  o **FTP** (utente e password viaggiano in chiaro; il file resta cifrato). Credenziali del server cifrate solo sul PC.
+- **Ripristino**: su un PC nuovo, al primo avvio, "Ripristina da un backup" (da file o dal server FTP/SFTP); su un PC già in uso,
+  dalle Impostazioni (sostituisce tutti i dati dopo conferma). Si sceglie dove mettere i documenti. Dopo il ripristino la password
+  locale è quella del backup. Se il collegamento a Gmail non funziona più basta "Ricollega" nella pagina Bollette.

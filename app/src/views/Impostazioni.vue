@@ -4,6 +4,10 @@ import QRCode from 'qrcode'
 import { stato, esci, sincronizza, impostazione, salvaImpostazione, cambiaPasswordLocale, scollegaServer, blocca } from '../lib/dati.js'
 import { token } from '../lib/api.js'
 import CollegaServer from '../components/CollegaServer.vue'
+import RipristinoBackup from '../components/RipristinoBackup.vue'
+import { creaBackup, creaBackupRemoto, confRemoto, salvaConfRemoto, elencaRemoto, normalizzaConf } from '../lib/backup.js'
+import ServerBackup from '../components/ServerBackup.vue'
+import { onMounted } from 'vue'
 import { chiama, indirizzoServer } from '../lib/api.js'
 import { desktop, leggiEasyfatt } from '../lib/piattaforma.js'
 import { analizza, importa } from '../lib/importa.js'
@@ -26,6 +30,52 @@ async function cambiaPl() {
 async function scollega() {
   if (confirm('Scollegare il server? I dati restano su questo PC, ma le modifiche non verranno più sincronizzate.')) await scollegaServer()
 }
+
+// --- backup completo
+const pwBk = ref('')
+const msgBk = ref('')
+const attesaBk = ref(false)
+const mostraRipristino = ref(false)
+const ultimoBk = () => { try { return JSON.parse(impostazione('ultimo_backup') || 'null') } catch { return null } }
+const srv = ref(null) // configurazione server per i backup in modifica
+const srvSalvato = ref(null)
+onMounted(async () => { if (desktop) srvSalvato.value = await confRemoto() })
+function modificaSrv() {
+  srv.value = srvSalvato.value ? { ...srvSalvato.value } : { protocollo: 'sftp', host: '', porta: null, utente: '', password: '', cartella: '', impronta: null }
+}
+async function provaSrv() {
+  msgBk.value = 'Collegamento al server…'
+  try {
+    const r = await elencaRemoto(srv.value)
+    msgBk.value = `Collegamento riuscito: ${r.file.length} backup già presenti sul server.`
+    return true
+  } catch (e) { msgBk.value = 'Errore: ' + (e?.message || e); return false }
+}
+async function salvaSrv() {
+  if (!(await provaSrv())) return
+  await salvaConfRemoto(normalizzaConf(srv.value))
+  srvSalvato.value = await confRemoto()
+  srv.value = null
+  msgBk.value += ' Server salvato.'
+}
+async function togliSrv() {
+  if (!confirm('Togliere il server per i backup? I backup già inviati restano sul server.')) return
+  await salvaConfRemoto(null)
+  srvSalvato.value = null
+}
+async function backup(dove) {
+  msgBk.value = ''
+  attesaBk.value = true
+  try {
+    const r = dove === 'server' ? await creaBackupRemoto(pwBk.value) : await creaBackup(pwBk.value)
+    if (r) {
+      pwBk.value = ''
+      msgBk.value = `Backup creato: ${r.percorso} (${Math.round(r.byte / 1048576 * 10) / 10} MB, ${r.documenti} documenti). ${dove === 'server' ? '' : ' Conservalo fuori da questo PC (NAS, Google Drive, chiavetta).'}`
+    }
+  } catch (e) { msgBk.value = 'Errore: ' + (e?.message || e) }
+  attesaBk.value = false
+}
+function ripristinato(m) { mostraRipristino.value = false; msgBk.value = m }
 
 // --- collegamento rapido
 const linkMan = ref(impostazione('link_man') || '')
@@ -198,6 +248,39 @@ async function cambiaPw() {
         </template>
       </div>
     </template>
+
+    <div v-if="desktop" class="riquadro">
+      <h2>Backup completo</h2>
+      <p class="muto">Un unico file cifrato (.oibak) con tutti i dati, le impostazioni, le correzioni a mano, la cassaforte e la cartella delle bollette con i documenti dei trimestri.
+        Serve per non perdere nulla e per installare il gestionale su un altro PC: lì, al primo avvio, scegli "Ripristina da un backup".
+        Il file si apre <b>solo con la password locale</b> che usi adesso: senza quella non si recupera. La cassaforte resta protetta anche dalla sua frase segreta.</p>
+      <p v-if="ultimoBk()" class="muto">Ultimo backup: {{ dataIt(ultimoBk().il) }} — {{ ultimoBk().file }}</p>
+      <div class="filtri">
+        <input v-model="pwBk" type="password" placeholder="Password locale" autocomplete="off" @keyup.enter="backup" />
+        <button class="primario" :disabled="!pwBk || attesaBk" @click="backup('cartella')" title="Ti chiede dove salvarlo: una cartella del PC, il NAS (anche \\server\cartella) o Google Drive">{{ attesaBk ? 'Creazione…' : 'Crea backup in una cartella…' }}</button>
+        <button v-if="srvSalvato?.host" :disabled="!pwBk || attesaBk" @click="backup('server')">Crea backup sul server {{ srvSalvato.protocollo.toUpperCase() }}</button>
+        <button @click="mostraRipristino = !mostraRipristino">Ripristina da un backup…</button>
+      </div>
+      <p class="muto">Al momento del backup scegli dove salvarlo: una cartella del PC, il NAS (cartella di rete) o Google Drive (la cartella "Google Drive" di Esplora risorse, se hai Drive per desktop). In alternativa lo invii a un server FTP o SFTP.</p>
+      <div class="filtri">
+        <span>Server FTP/SFTP per i backup:</span>
+        <b v-if="srvSalvato?.host">{{ srvSalvato.protocollo.toUpperCase() }} {{ srvSalvato.utente }}@{{ srvSalvato.host }}{{ srvSalvato.cartella ? ' /' + srvSalvato.cartella : '' }}</b>
+        <span v-else class="muto">nessuno</span>
+        <button v-if="!srv" class="piccolo" @click="modificaSrv">{{ srvSalvato?.host ? 'Modifica' : 'Configura' }}</button>
+        <button v-if="srvSalvato?.host && !srv" class="piccolo" @click="togliSrv">Togli</button>
+      </div>
+      <div v-if="srv" class="riquadro">
+        <ServerBackup v-model="srv" />
+        <p class="muto">Utente e password del server restano cifrati solo su questo PC.</p>
+        <div class="azioni"><button @click="srv = null">Annulla</button><button @click="provaSrv">Prova collegamento</button>
+          <button class="primario" :disabled="!srv.host" @click="salvaSrv">Salva</button></div>
+      </div>
+      <div v-if="mostraRipristino" class="riquadro">
+        <p class="errore">Il ripristino sostituisce tutti i dati di questo PC con quelli del backup.</p>
+        <RipristinoBackup sostituisce @fatto="ripristinato" />
+      </div>
+      <p v-if="msgBk" :class="msgBk.startsWith('Errore') ? 'errore' : 'muto'">{{ msgBk }}</p>
+    </div>
 
     <div class="riquadro">
       <h2>Collegamento al gestionale Man Evotech</h2>
