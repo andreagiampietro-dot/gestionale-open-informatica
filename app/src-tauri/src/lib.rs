@@ -152,6 +152,36 @@ fn apri_percorso(app: tauri::AppHandle, percorso: String, radice: String) -> Res
     app.opener().open_path(p.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Crea lo ZIP della cartella del trimestre (sottocartelle comprese) per la commercialista.
+#[tauri::command]
+async fn zip_cartella(cartella: String, destinazione: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Write;
+        let radice = std::path::PathBuf::from(&cartella);
+        let mut file = Vec::new();
+        let mut da_fare = vec![radice.clone()];
+        while let Some(d) = da_fare.pop() {
+            for v in std::fs::read_dir(&d).map_err(|e| format!("Impossibile leggere la cartella: {e}"))? {
+                let p = v.map_err(|e| e.to_string())?.path();
+                if p.is_dir() { da_fare.push(p) } else { file.push(p) }
+            }
+        }
+        file.sort();
+        let f = std::fs::File::create(&destinazione).map_err(|e| format!("Impossibile creare lo ZIP: {e}"))?;
+        let mut z = zip::ZipWriter::new(f);
+        let opz = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for p in &file {
+            let rel = p.strip_prefix(&radice).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
+            z.start_file(rel, opz).map_err(|e| e.to_string())?;
+            z.write_all(&std::fs::read(p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        }
+        z.finish().map_err(|e| e.to_string())?;
+        Ok(file.len())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn libreria_firebird(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     if let Ok(p) = std::env::var("GESTIONALE_FBEMBED") {
         return Ok(p.into());
@@ -171,7 +201,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso])
+        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella])
         .run(tauri::generate_context!())
         .expect("errore all'avvio del gestionale");
 }

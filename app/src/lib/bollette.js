@@ -101,7 +101,7 @@ export async function cercaBollette(anno, q, avanzamento = () => {}) {
   return { periodo: p, anno, q, righe, errori }
 }
 
-const pulisci = (s) => String(s).replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+export const pulisci = (s) => String(s).replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
 
 /** Salva i PDF delle righe scelte in <cartella>/<anno>-T<q>/<fornitore>/<data> - <nome>.pdf. Restituisce il numero di file. */
 export async function salvaPdf(risultato, scelte, cartella) {
@@ -165,3 +165,11 @@ export async function aggiungiDocumenti(cartella, anno, q, voce) {
 }
 export const elencaTrimestre = (cartella, anno, q) => invoke('elenca_cartella', { cartella: cartellaTrimestre(cartella, anno, q) })
 export const apriPercorso = (percorso, cartella) => invoke('apri_percorso', { percorso, radice: cartella })
+
+/** Crea "<anno>-T<q> documenti per la commercialista.zip" accanto alla cartella del trimestre. */
+export async function creaZipTrimestre(cartella, anno, q) {
+  const dir = cartellaTrimestre(cartella, anno, q)
+  const destinazione = `${dir} documenti per la commercialista.zip`
+  const n = await invoke('zip_cartella', { cartella: dir, destinazione })
+  return { n, destinazione }
+}

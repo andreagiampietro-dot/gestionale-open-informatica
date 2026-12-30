@@ -162,7 +162,7 @@ Collegamento, da fare una volta sola (serve un account amministratore del domini
    Si apre il browser: accedi con la casella openinformatica.it e consenti la lettura.
 
 Nella stessa pagina, **Cartella del trimestre** raccoglie anche i documenti che non arrivano per email (TARI, SMAT,
-assicurazioni, bollo…): "+ aggiungi" copia i file scelti in `<cartella>\<anno>-T<trimestre>\<voce>\`. Le voci sono libere.
+assicurazioni, bollo…): "+ aggiungi" copia i file scelti in `<cartella>\<anno>-T<trimestre>\<voce>\`. Le voci sono libere. "Crea pacchetto per la commercialista" fa lo ZIP di tutta la cartella del trimestre e segnala prima le voci ancora vuote.
 
 Il permesso resta cifrato con la password locale, solo su quel PC (non va sul server). Per revocarlo: pulsante "Scollega"
 oppure https://myaccount.google.com/permissions.

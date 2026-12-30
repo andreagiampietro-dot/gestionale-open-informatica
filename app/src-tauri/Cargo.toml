@@ -1,6 +1,6 @@
 [package]
 name = "gestionale-open-informatica"
-version = "0.2.9"
+version = "0.2.10"
 description = "Gestionale clienti Open Informatica"
 authors = ["Open Informatica"]
 edition = "2021"
@@ -23,6 +23,7 @@ rsfbclient = { version = "0.30", default-features = false, features = ["dynamic_
 sevenz-rust2 = "0.28"
 ureq = { version = "2", features = ["json"] }
 base64 = "0.22"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 getrandom = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

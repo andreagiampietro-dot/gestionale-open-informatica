@@ -6,7 +6,7 @@ import { dataIt } from '../lib/costanti.js'
 import {
   fornitori, salvaFornitori, FORNITORI_PREDEFINITI, periodo, cercaBollette, salvaPdf, credenzialiGmail,
   salvaCredenzialiGmail, collegaGmail, apriPdf,
-  vociManuali, salvaVociManuali, aggiungiDocumenti, elencaTrimestre, apriPercorso, cartellaTrimestre, scegliCartella, cartellaBollette, salvaCartellaBollette,
+  vociManuali, salvaVociManuali, aggiungiDocumenti, elencaTrimestre, apriPercorso, cartellaTrimestre, creaZipTrimestre, pulisci, scegliCartella, cartellaBollette, salvaCartellaBollette,
 } from '../lib/bollette.js'
 
 // trimestre proposto: quello in corso
@@ -108,6 +108,19 @@ async function togliVoce(v) {
 async function apri(percorso) {
   try { await apriPercorso(percorso, cartella.value) } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
 }
+// voci e fornitori attivi che non hanno ancora file nella cartella del trimestre
+const mancanti = computed(() => [...fornitori().filter((f) => f.attivo).map((f) => pulisci(f.nome)), ...voci.value.map(pulisci)]
+  .filter((v, i, a) => a.indexOf(v) === i && !perVoce.value.get(v.toLowerCase())))
+const zip = ref(null)
+async function creaZip() {
+  msgCart.value = ''
+  if (mancanti.value.length && !confirm(`Mancano ancora: ${mancanti.value.join(', ')}.\n\nCreare lo stesso il pacchetto?`)) return
+  try {
+    zip.value = await creaZipTrimestre(cartella.value, anno.value, q.value)
+    msgCart.value = `Pacchetto creato con ${zip.value.n} file: ${zip.value.destinazione}. Allegalo all'email per la commercialista.`
+  } catch (e) { msgCart.value = 'Errore: ' + (e?.message || e) }
+}
+watch([anno, q], () => { zip.value = null })
 const apriCartella = () => apri(cartellaTrimestre(cartella.value, anno.value, q.value))
 onMounted(aggiornaCartella)
 async function salva() {
@@ -257,6 +270,7 @@ async function scollega() {
           <span class="muto">{{ cartella ? cartellaTrimestre(cartella, anno, q) : 'Cartella da scegliere' }}</span>
           <button @click="cambiaCartella">{{ cartella ? 'Cambia cartella…' : 'Scegli cartella…' }}</button>
           <button v-if="cartella && contenuto.length" @click="apriCartella">Apri in Esplora risorse</button>
+          <button v-if="cartella && contenuto.length" class="primario" @click="creaZip">Crea pacchetto per la commercialista (ZIP)</button>
         </div>
       </div>
       <p class="muto">Qui finiscono i PDF salvati dalla posta e i documenti che non arrivano per email (TARI, SMAT, assicurazioni, bollo…), ognuno nella sua sottocartella. Aggiungendo un documento il file viene copiato: l'originale resta dov'è.</p>
@@ -271,6 +285,7 @@ async function scollega() {
         <input v-model="altraVoce" placeholder="Altro documento (es. Canone RAI)" @keyup.enter="aggiungi(altraVoce)" />
         <button @click="aggiungi(altraVoce)">Aggiungi file…</button>
       </div>
+      <p v-if="mancanti.length" class="muto">Ancora da raccogliere: <b>{{ mancanti.join(', ') }}</b></p>
       <p v-if="msgCart" :class="msgCart.startsWith('Errore') ? 'errore' : 'muto'">{{ msgCart }}</p>
       <table v-if="contenuto.length">
         <thead><tr><th>Voce</th><th>File</th><th class="num">Dimensione</th></tr></thead>
