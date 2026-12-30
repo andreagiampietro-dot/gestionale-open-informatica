@@ -31,6 +31,15 @@ export function salvaFornitori(elenco) {
 export const cartellaFornitore = (f) => pulisci(f?.cartella || f?.nome || 'Altro')
 const fornitorePerNome = (nome) => fornitori().find((f) => f.nome === nome)
 
+/** Trimestre proposto all'apertura: nei primi 45 giorni di un trimestre quello appena chiuso (es. a gennaio il 4° dell'anno prima). */
+export function trimestreProposto(oggi = new Date()) {
+  let anno = oggi.getFullYear()
+  let q = Math.floor(oggi.getMonth() / 3) + 1
+  const inizio = new Date(anno, (q - 1) * 3, 1)
+  if ((oggi - inizio) / 86400000 < 45) { q -= 1; if (q === 0) { q = 4; anno -= 1 } }
+  return { anno, q }
+}
+
 export function periodo(anno, q) {
   const m = (q - 1) * 3
   const dal = new Date(Date.UTC(anno, m, 1))
@@ -47,8 +56,10 @@ export function periodo(anno, q) {
 export function ricercaGmail(f, p) {
   const c = f.cerca.trim()
   const base = /^[^\s@]+@[^\s@]+$/.test(c) ? `{from:${c} "${c}"}` : `(${c})`
-  const g = (d) => d.replaceAll('-', '/')
-  return `${base} after:${g(p.dal)} before:${g(p.dopo)} -in:chats`
+  // limiti in secondi dalla mezzanotte italiana (con le date semplici Gmail usa il fuso del Pacifico
+  // e sposterebbe di qualche ora le email arrivate a cavallo del trimestre)
+  const ts = (d) => Math.floor(new Date(d + 'T00:00:00').getTime() / 1000)
+  return `${base} after:${ts(p.dal) - 1} before:${ts(p.dopo)} -in:chats`
 }
 
 // --- collegamento alla casella

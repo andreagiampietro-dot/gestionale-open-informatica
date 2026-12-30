@@ -7,13 +7,15 @@ import {
   fornitori, salvaFornitori, FORNITORI_PREDEFINITI, periodo, cercaBollette, salvaPdf, credenzialiGmail,
   salvaCredenzialiGmail, collegaGmail, apriPdf,
   vociManuali, salvaVociManuali, aggiungiDocumenti, elencaTrimestre, apriPercorso, cartellaTrimestre, creaZipTrimestre, pulisci,
-  percorsiPdf, preparaCartelle, rinominaCartellaFornitore, cartellaFornitore, urlAnteprimaAllegato, urlAnteprimaFile, anteprimaPossibile, scegliCartella, cartellaBollette, salvaCartellaBollette,
+  percorsiPdf, trimestreProposto, preparaCartelle, rinominaCartellaFornitore, cartellaFornitore, urlAnteprimaAllegato, urlAnteprimaFile, anteprimaPossibile, scegliCartella, cartellaBollette, salvaCartellaBollette,
 } from '../lib/bollette.js'
 
 // trimestre proposto: quello in corso
 const oggi = new Date()
-const anno = ref(oggi.getFullYear())
-const q = ref(Math.floor(oggi.getMonth() / 3) + 1)
+// gli anni si calcolano dalla data di oggi: il nuovo anno compare da solo dal 1° gennaio
+const proposto = trimestreProposto(oggi)
+const anno = ref(proposto.anno)
+const q = ref(proposto.q)
 const anni = Array.from({ length: 6 }, (_, i) => oggi.getFullYear() - i)
 const per = computed(() => periodo(anno.value, q.value))
 
