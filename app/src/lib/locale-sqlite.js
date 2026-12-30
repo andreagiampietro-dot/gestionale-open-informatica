@@ -80,6 +80,38 @@ export function creaLocaleSqlite() {
     async impostaRev(rev) {
       await scriviMeta('rev', String(rev))
     },
+    /** Copia coerente dell'archivio (già cifrato) per il backup: funziona anche con l'app bloccata. */
+    async copia(percorso) {
+      await db.execute(`VACUUM INTO '${String(percorso).replaceAll("'", "''")}'`)
+    },
+    /** Legge un archivio estratto da un backup (nome relativo alla cartella dati) con la sua password. */
+    async leggiArchivioEsterno(nome, password, segreti, chiari) {
+      const { derivaChiave, controllaVerifica } = await import('./cifratura.js')
+      const est = await Database.load('sqlite:' + nome)
+      try {
+        const m = async (k) => { const r = await est.select('SELECT valore FROM meta WHERE chiave = $1', [k]); return r.length ? r[0].valore : null }
+        const sale = await m('sale')
+        if (!sale) throw new Error('Nel backup manca il profilo.')
+        const k = await derivaChiave(password, sale)
+        if (!(await controllaVerifica(k, await m('verifica')))) throw new Error('Password errata per questo backup.')
+        const mc = async (x) => { const v = await m(x); return v === null ? null : decifra(k, v) }
+        const tabelle = {}
+        for (const t of Object.keys(COLONNE)) {
+          let righe = []
+          try { righe = await est.select(`SELECT dati FROM ${t}`) } catch { /* tabella non ancora presente in quella versione */ }
+          tabelle[t] = await Promise.all(righe.map(async (r) => JSON.parse(await decifra(k, r.dati))))
+        }
+        const out = await est.select('SELECT tabella, id FROM in_uscita').catch(() => [])
+        return {
+          formato: 1, utente: JSON.parse((await mc('utente')) || 'null'), account: JSON.parse((await mc('account')) || 'null'),
+          token: await mc('token'), segreti: Object.fromEntries(await Promise.all(segreti.map(async (x) => [x, await mc(x)]))),
+          meta_chiaro: Object.fromEntries(await Promise.all(chiari.map(async (x) => [x, await m(x)]))),
+          rev: Number(await m('rev')) || 0, in_uscita: out.map((x) => `${x.tabella}|${x.id}`), tabelle,
+        }
+      } finally {
+        await est.close().catch(() => {})
+      }
+    },
     async svuota() {
       for (const t of Object.keys(COLONNE)) await db.execute(`DELETE FROM ${t}`)
       await db.execute('DELETE FROM in_uscita')

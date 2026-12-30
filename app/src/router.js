@@ -15,6 +15,7 @@ export const router = createRouter({
     { path: '/catalogo', component: () => import('./views/Catalogo.vue') },
     { path: '/bollette', component: () => import('./views/Bollette.vue') },
     { path: '/cassaforte', component: () => import('./views/Cassaforte.vue') },
+    { path: '/backup', component: () => import('./views/Backup.vue') },
     { path: '/impostazioni', component: () => import('./views/Impostazioni.vue') },
   ],
   scrollBehavior: () => ({ top: 0 }),

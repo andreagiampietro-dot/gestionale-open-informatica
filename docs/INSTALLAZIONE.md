@@ -169,13 +169,18 @@ oppure https://myaccount.google.com/permissions.
 
 ## 11. Backup completo e passaggio a un altro PC (app Windows)
 
-*Impostazioni → Backup completo*: crea un unico file cifrato `.oibak` con tutti i dati, le impostazioni, le correzioni,
-la cassaforte e la cartella delle bollette (documenti dei trimestri). Si cifra con la **password locale** (AES-256-GCM,
-PBKDF2 600.000 iterazioni): senza quella password il backup non si apre. La cassaforte resta protetta anche dalla sua frase segreta.
+Voce di menu **Backup**. Un backup è un unico file cifrato `.oibak` con: copia dell'archivio locale (le 16 tabelle, impostazioni,
+correzioni, cassaforte, collegamenti Gmail/server, destinazione e programmazione dei backup) e la cartella delle bollette con i documenti.
 
-- **Crea backup in una cartella…** chiede ogni volta dove salvarlo: cartella del PC, NAS (anche `\\server\cartella`) o Google Drive per desktop.
-- **Crea backup sul server**: invio a un server **SFTP** (consigliato; al primo collegamento si memorizza l'impronta del server)
-  o **FTP** (utente e password viaggiano in chiaro; il file resta cifrato). Credenziali del server cifrate solo sul PC.
-- **Ripristino**: su un PC nuovo, al primo avvio, "Ripristina da un backup" (da file o dal server FTP/SFTP); su un PC già in uso,
-  dalle Impostazioni (sostituisce tutti i dati dopo conferma). Si sceglie dove mettere i documenti. Dopo il ripristino la password
-  locale è quella del backup. Se il collegamento a Gmail non funziona più basta "Ricollega" nella pagina Bollette.
+- **Attivazione** (una volta): si scrive la password locale e il gestionale crea una coppia di chiavi. La chiave privata è protetta dalla
+  password locale (PBKDF2 600.000 + AES-GCM) e viaggia, protetta, in ogni file; la pubblica serve a cifrare (X25519 + HKDF + AES-256-GCM).
+  Così i backup programmati partono anche con l'app bloccata senza tenere la password. Per aprire un backup serve la password locale
+  valida quando è stato fatto. Cambiando la password locale la chiave privata viene riprotetta con la nuova.
+- **Destinazione**: cartella del PC, NAS (`\\nas\cartella`, con utente e password facoltativi), Google Drive per desktop, server SFTP
+  (impronta memorizzata al primo uso) o FTP (password in chiaro sulla rete). Credenziali nel Gestore credenziali di Windows.
+- **Backup adesso**: nella destinazione, oppure "scegliendo dove salvarlo". Ogni file viene riletto e controllato dopo il salvataggio.
+- **Programmato**: ogni giorno o settimana a un'ora scelta, mentre l'app è aperta (anche bloccata). Se il PC era spento parte poco dopo
+  la riapertura; se fallisce riprova ogni ora, avvisa nella pagina, nel menu e nel cruscotto. Si tengono le ultime N copie: le più vecchie
+  si tolgono solo dopo che la nuova è arrivata intera, e solo i file "Backup gestionale …".
+- **Ripristino**: al primo avvio su un PC nuovo ("Ripristina da un backup") o dalla pagina Backup (sostituisce i dati, con conferma), da file
+  o direttamente da NAS/FTP/SFTP. Apre anche i backup della 0.3.0.

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { stato, impostaProvenienza, sincronizza, blocca, impostazione } from './lib/dati.js'
 import { desktop, apriLink } from './lib/piattaforma.js'
+import { avvisoBackup } from './lib/backup.js'
 import Accesso from './views/Accesso.vue'
 import Sblocco from './views/Sblocco.vue'
 import PrimoAvvio from './views/PrimoAvvio.vue'
@@ -40,6 +41,7 @@ const statoSync = computed(() => {
       <router-link to="/catalogo">Catalogo servizi</router-link>
       <router-link to="/bollette">Bollette e utenze</router-link>
       <router-link to="/cassaforte">Cassaforte</router-link>
+      <router-link v-if="desktop" to="/backup">Backup <span v-if="avvisoBackup" class="pallino-menu" :class="avvisoBackup.livello"></span></router-link>
       <router-link to="/impostazioni">Impostazioni</router-link>
       <a v-if="impostazione('link_man')" href="#" @click.prevent="apriLink(impostazione('link_man'))">Gestionale Man Evotech ↗</a>
       <div class="piede">{{ stato.utente.nome }}<br />{{ desktop ? 'App Windows' : 'Versione web' }}<br /><a v-if="desktop" href="#" style="padding:4px 0;color:#dbe7f3" @click.prevent="blocca">Blocca</a></div>

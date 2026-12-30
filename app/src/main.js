@@ -12,6 +12,10 @@ window.addEventListener('beforeunload', (e) => {
 })
 
 avvia()
+  .then(async () => {
+    const { desktop } = await import('./lib/piattaforma.js')
+    if (desktop) (await import('./lib/backup.js')).avviaPianificatore()
+  })
   .catch((e) => {
     console.error(e)
     stato.pronto = true

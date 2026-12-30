@@ -171,7 +171,25 @@ fn ftp_scarica(c: &Conf, nome: &str, locale: &str) -> Result<Esito, String> {
     Ok(Esito::default())
 }
 
+async fn sftp_elimina(c: &Conf, nome: &str) -> Result<(), String> {
+    let (s, _) = sftp(c).await?;
+    s.remove_file(&unisci(&c.cartella, nome)).await.map_err(|e| format!("Impossibile eliminare {nome}: {e}"))
+}
+fn ftp_elimina(c: &Conf, nome: &str) -> Result<(), String> {
+    let mut f = ftp(c)?;
+    f.rm(nome).map_err(|e| format!("Impossibile eliminare {nome}: {e}"))?;
+    let _ = f.quit();
+    Ok(())
+}
+
 // ---------------- interfaccia comune ----------------
+pub async fn elimina(c: Conf, nome: String) -> Result<(), String> {
+    if c.protocollo == "ftp" {
+        tokio::task::spawn_blocking(move || ftp_elimina(&c, &nome)).await.map_err(|e| e.to_string())?
+    } else {
+        sftp_elimina(&c, &nome).await
+    }
+}
 pub async fn carica(c: Conf, locale: String, nome: String) -> Result<Esito, String> {
     if c.protocollo == "ftp" {
         tokio::task::spawn_blocking(move || ftp_carica(&c, &locale, &nome)).await.map_err(|e| e.to_string())?

@@ -1,6 +1,6 @@
 [package]
 name = "gestionale-open-informatica"
-version = "0.3.0"
+version = "0.3.1"
 description = "Gestionale clienti Open Informatica"
 authors = ["Open Informatica"]
 edition = "2021"
@@ -30,9 +30,15 @@ russh = { version = "0.67", default-features = false, features = ["ring", "flate
 russh-sftp = "4"
 suppaftp = "13"
 tokio = { version = "1", features = ["fs", "io-util", "time", "rt"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+hkdf = "0.12"
+keyring = { version = "3", features = ["windows-native"] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 getrandom = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_NetworkManagement_WNet", "Win32_Foundation"] }
 
 [profile.release]
 codegen-units = 1

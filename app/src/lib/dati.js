@@ -155,7 +155,9 @@ function avviaControlloInattivita() {
 }
 
 // Segreti che restano solo su questo PC, cifrati con la password locale (mai sincronizzati col server)
-const SEGRETI_LOCALI = ['gmail', 'backup_remoto']
+const SEGRETI_LOCALI = ['gmail', 'backup_remoto', 'backup_destinazione']
+// dati del backup leggibili anche con l'app bloccata (nessun segreto: la chiave privata è protetta dalla password)
+export const META_BACKUP = ['backup_chiavi', 'backup_piano', 'backup_storico']
 const segretiLetti = {}
 /** Legge un segreto locale (app Windows). */
 export async function segretoLocale(k) {
@@ -163,6 +165,11 @@ export async function segretoLocale(k) {
   segretiLetti[k] = await locale.metaCifrato(k)
   return segretiLetti[k]
 }
+export const metaLocale = (k) => locale?.meta(k) ?? null
+export const scriviMetaLocale = (k, v) => locale.scriviMeta(k, v)
+export const copiaArchivio = (percorso) => locale.copia(percorso)
+export const leggiArchivioEsterno = (nome, password) => locale.leggiArchivioEsterno(nome, password, SEGRETI_LOCALI, META_BACKUP)
+export const localeCifrato = () => !!locale?.cifrato
 /** Salva (o cancella con null) un segreto locale (app Windows). */
 export async function salvaSegretoLocale(k, v) {
   if (!locale?.cifrato) throw new Error("Disponibile solo nell'app Windows.")
@@ -206,6 +213,7 @@ export async function datiPerBackup() {
     segreti: Object.fromEntries(SEGRETI_LOCALI.map((k) => [k, segretiLetti[k] || null])),
     rev: stato.rev,
     in_uscita: [...stato.inUscita],
+    meta_chiaro: Object.fromEntries(await Promise.all(META_BACKUP.map(async (k) => [k, await locale.meta(k)]))),
     tabelle: Object.fromEntries(Object.keys(COLONNE).map((t) => [t, Object.values(stato.tabelle[t])])),
   })
 }
@@ -232,6 +240,7 @@ export async function ripristinaBackup(testo, password) {
   await locale.scriviMetaCifrato('utente', JSON.stringify(stato.utente))
   stato.rev = Number(b.rev) || 0
   await locale.impostaRev(stato.rev)
+  for (const [k, v] of Object.entries(b.meta_chiaro || {})) if (v !== null && v !== undefined) await locale.scriviMeta(k, v)
   stato.inUscita = new Set(b.in_uscita || [])
   for (const x of stato.inUscita) {
     const [t, id] = x.split('|')
@@ -249,6 +258,14 @@ export async function cambiaPasswordLocale(attuale, nuova) {
   if (!(await controllaVerifica(chiave, await locale.meta('verifica')))) throw new Error('La password attuale non è corretta.')
   if (nuova.length < 8) throw new Error('La nuova password deve avere almeno 8 caratteri.')
   for (const k of SEGRETI_LOCALI) await segretoLocale(k) // letti con la chiave attuale, poi ricifrati
+  // la chiave privata dei backup è protetta dalla password locale: va riprotetta con la nuova
+  const ch = await locale.meta('backup_chiavi')
+  if (ch) {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const c = JSON.parse(ch)
+    c.privata_protetta = await invoke('backup_riproteggi', { protetta: c.privata_protetta, vecchia: attuale, nuova })
+    await locale.scriviMeta('backup_chiavi', JSON.stringify(c))
+  }
   await preparaChiaveLocale(nuova, stato.utente.nome)
 }
 

@@ -1,4 +1,5 @@
 mod backup;
+mod destinazione;
 mod remoto;
 mod easyfatt;
 mod posta;
@@ -184,68 +185,112 @@ async fn zip_cartella(cartella: String, destinazione: String) -> Result<usize, S
     .map_err(|e| e.to_string())?
 }
 
-/// Crea il backup completo cifrato (dati + cartella documenti).
-#[tauri::command]
-async fn crea_backup(destinazione: String, password: String, dati: String, documenti: Option<String>) -> Result<backup::EsitoBackup, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let doc = documenti.filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
-        backup::crea(destinazione.as_ref(), &password, &dati, doc.as_deref())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Apre un backup con la password e restituisce i dati (i documenti si estraggono a parte).
-#[tauri::command]
-async fn leggi_backup(percorso: String, password: String) -> Result<backup::Letto, String> {
-    tauri::async_runtime::spawn_blocking(move || backup::leggi(percorso.as_ref(), &password))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-/// Estrae i documenti del backup nella cartella scelta (senza sovrascrivere file esistenti).
-#[tauri::command]
-async fn estrai_documenti_backup(percorso: String, password: String, cartella: String) -> Result<usize, String> {
-    tauri::async_runtime::spawn_blocking(move || backup::estrai_documenti(percorso.as_ref(), &password, cartella.as_ref()))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
 fn cartella_temporanea(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let d = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("backup");
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     Ok(d)
 }
 
-/// Crea il backup in una cartella temporanea e lo invia al server FTP/SFTP; poi cancella la copia locale.
+/// Prima attivazione del backup: crea la coppia di chiavi (privata protetta dalla password locale).
 #[tauri::command]
-async fn backup_remoto(app: tauri::AppHandle, conf: remoto::Conf, nome: String, password: String, dati: String, documenti: Option<String>)
-    -> Result<serde_json::Value, String> {
+async fn backup_genera_chiavi(password: String) -> Result<backup::Chiavi, String> {
+    tauri::async_runtime::spawn_blocking(move || backup::genera_chiavi(&password)).await.map_err(|e| e.to_string())?
+}
+
+/// Cambio della password locale: la chiave privata del backup viene riprotetta con la nuova.
+#[tauri::command]
+async fn backup_riproteggi(protetta: String, vecchia: String, nuova: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || backup::riproteggi(&protetta, &vecchia, &nuova)).await.map_err(|e| e.to_string())?
+}
+
+/// Percorso dove l'app scrive la copia dell'archivio locale (VACUUM INTO) prima del backup.
+#[tauri::command]
+fn backup_percorso_copia(app: tauri::AppHandle) -> Result<String, String> {
+    let p = cartella_temporanea(&app)?.join("copia-archivio.db");
+    let _ = std::fs::remove_file(&p);
+    Ok(p.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn destinazione_leggi() -> Result<Option<destinazione::Destinazione>, String> { destinazione::leggi() }
+
+#[tauri::command]
+fn destinazione_salva(d: Option<destinazione::Destinazione>) -> Result<(), String> { destinazione::salva(d.as_ref()) }
+
+/// Prova la destinazione: restituisce i backup già presenti (e l'impronta SFTP vista).
+#[tauri::command]
+async fn destinazione_prova(d: destinazione::Destinazione) -> Result<destinazione::Esito, String> { destinazione::elenca(&d).await }
+
+/// Esegue un backup: crea il file cifrato, lo ricontrolla, lo salva in `verso` (scelta manuale) oppure nella
+/// destinazione configurata (con sfoltimento delle copie vecchie), poi cancella le copie temporanee.
+#[tauri::command]
+async fn backup_esegui(
+    app: tauri::AppHandle, chiavi: backup::Chiavi, db_copia: String, documenti: Option<String>, info: String,
+    nome: String, copie: usize, verso: Option<String>,
+) -> Result<serde_json::Value, String> {
     let tmp = cartella_temporanea(&app)?.join(&nome);
-    let t = tmp.clone();
+    let (t, db) = (tmp.clone(), std::path::PathBuf::from(&db_copia));
     let esito = tauri::async_runtime::spawn_blocking(move || {
-        let doc = documenti.filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
-        backup::crea(&t, &password, &dati, doc.as_deref())
-    }).await.map_err(|e| e.to_string())??;
-    let invio = remoto::carica(conf, tmp.to_string_lossy().to_string(), nome).await;
+        let doc = documenti.filter(|d| !d.is_empty()).map(std::path::PathBuf::from).filter(|d| d.is_dir());
+        let e = backup::crea_v2(&t, &chiavi, &db, doc.as_deref(), &info)?;
+        backup::controlla_v2(&t)?;
+        Ok::<_, String>(e)
+    }).await.map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&db_copia);
+    let esito = match esito { Ok(e) => e, Err(e) => { let _ = std::fs::remove_file(&tmp); return Err(e); } };
+    let risultato = async {
+        if let Some(v) = verso {
+            std::fs::copy(&tmp, &v).map_err(|e| format!("Impossibile salvare il backup in {v}: {e}"))?;
+            backup::controlla_v2(v.as_ref())?;
+            return Ok::<_, String>(serde_json::json!({ "dove": v, "tolte": 0 }));
+        }
+        let mut d = destinazione::leggi()?.ok_or("Nessuna destinazione configurata per i backup.")?;
+        let impronta = destinazione::carica(&d, &tmp, &nome).await?;
+        if impronta.is_some() && d.impronta.is_none() {
+            d.impronta = impronta;
+            destinazione::salva(Some(&d))?;
+        }
+        let tolte = destinazione::sfoltisci(&d, copie, &nome).await.unwrap_or(0);
+        let dove = if d.tipo == "cartella" { format!("{}\\{nome}", d.percorso.trim_end_matches('\\')) }
+            else { format!("{} {}{}/{nome}", d.tipo.to_uppercase(), d.host, if d.cartella.is_empty() { String::new() } else { format!("/{}", d.cartella) }) };
+        Ok(serde_json::json!({ "dove": dove, "tolte": tolte }))
+    }.await;
     let _ = std::fs::remove_file(&tmp);
-    let invio = invio?;
-    Ok(serde_json::json!({ "documenti": esito.documenti, "byte": esito.byte, "impronta": invio.impronta }))
+    let mut r = risultato?;
+    r["documenti"] = esito.documenti.into();
+    r["byte"] = esito.byte.into();
+    Ok(r)
 }
 
-/// Elenca i backup (.oibak) presenti sul server.
+/// Apre un backup (qualsiasi formato). Formato 2: l'archivio viene estratto come "ripristino.db" nella cartella dati.
 #[tauri::command]
-async fn elenca_remoto(conf: remoto::Conf) -> Result<remoto::Esito, String> {
-    remoto::elenca(conf).await
+async fn backup_apri(app: tauri::AppHandle, percorso: String, password: String) -> Result<backup::Aperto, String> {
+    let dest = app.path().app_config_dir().map_err(|e| e.to_string())?.join("ripristino.db");
+    let _ = std::fs::remove_file(&dest);
+    tauri::async_runtime::spawn_blocking(move || backup::apri_backup(percorso.as_ref(), &password, &dest)).await.map_err(|e| e.to_string())?
 }
 
-/// Scarica un backup dal server in una cartella temporanea e restituisce il percorso locale.
+/// Cancella la copia temporanea usata per il ripristino.
 #[tauri::command]
-async fn scarica_remoto(app: tauri::AppHandle, conf: remoto::Conf, nome: String) -> Result<String, String> {
+fn backup_pulisci(app: tauri::AppHandle) -> Result<(), String> {
+    let d = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    for n in ["ripristino.db", "ripristino.db-wal", "ripristino.db-shm"] { let _ = std::fs::remove_file(d.join(n)); }
+    Ok(())
+}
+
+#[tauri::command]
+async fn backup_estrai_documenti(percorso: String, password: String, cartella: String) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || backup::estrai_documenti_qualsiasi(percorso.as_ref(), &password, cartella.as_ref()))
+        .await.map_err(|e| e.to_string())?
+}
+
+/// Scarica un backup dalla destinazione (cartella, NAS, FTP, SFTP) in una cartella temporanea.
+#[tauri::command]
+async fn backup_scarica(app: tauri::AppHandle, d: destinazione::Destinazione, nome: String) -> Result<String, String> {
     let pulito: String = nome.chars().filter(|c| !"\\/:*?\"<>|".contains(*c)).collect();
-    let p = cartella_temporanea(&app)?.join(pulito).to_string_lossy().to_string();
-    remoto::scarica(conf, nome, p.clone()).await?;
-    Ok(p)
+    let p = cartella_temporanea(&app)?.join(pulito);
+    destinazione::scarica(&d, &nome, &p).await?;
+    Ok(p.to_string_lossy().to_string())
 }
 
 fn libreria_firebird(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -267,7 +312,7 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, crea_backup, leggi_backup, estrai_documenti_backup, backup_remoto, elenca_remoto, scarica_remoto])
+        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica])
         .run(tauri::generate_context!())
         .expect("errore all'avvio del gestionale");
 }

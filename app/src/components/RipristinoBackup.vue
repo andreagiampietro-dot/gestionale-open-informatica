@@ -1,9 +1,9 @@
 <script setup>
-// Ripristino da un file di backup: al primo avvio su un PC nuovo oppure dalle Impostazioni (sostituisce i dati).
+// Ripristino da un file di backup: al primo avvio su un PC nuovo oppure dalla pagina Backup (sostituisce i dati).
 import { ref } from 'vue'
-import { scegliBackup, leggiBackup, ripristina, scegliCartellaDocumenti, confRemoto, elencaRemoto, scaricaRemoto } from '../lib/backup.js'
-import ServerBackup from './ServerBackup.vue'
+import { scegliBackup, leggiBackup, ripristina, scegliCartellaDocumenti, provaDestinazione, scaricaDaDestinazione, nuovaDestinazione, bk } from '../lib/backup.js'
 import { dataIt } from '../lib/costanti.js'
+import DestinazioneBackup from './DestinazioneBackup.vue'
 const props = defineProps({ sostituisce: Boolean })
 const emit = defineEmits(['fatto'])
 const file = ref('')
@@ -12,40 +12,32 @@ const letto = ref(null)
 const cartella = ref('')
 const msg = ref('')
 const attesa = ref('')
-// backup sul server FTP/SFTP
-const remoto = ref(null)
-const elencoRemoto = ref(null)
-async function daServer() {
-  msg.value = ''
-  elencoRemoto.value = null
-  let c = null
-  try { c = await confRemoto() } catch { /* primo avvio: nessuna configurazione salvata */ }
-  remoto.value = c || { protocollo: 'sftp', host: '', porta: null, utente: '', password: '', cartella: '', impronta: null }
+const dest = ref(null)
+const elenco = ref(null)
+async function scegli() {
+  const f = await scegliBackup()
+  if (f) { file.value = f; letto.value = null; msg.value = ''; dest.value = null }
 }
-async function cercaRemoto() {
+function daDestinazione() {
   msg.value = ''
-  attesa.value = 'Collegamento al server…'
-  try { elencoRemoto.value = (await elencaRemoto(remoto.value)).file } catch (e) { msg.value = e?.message || String(e) }
+  elenco.value = null
+  dest.value = bk.destinazione ? { ...bk.destinazione } : nuovaDestinazione('sftp')
+}
+async function cerca() {
+  msg.value = ''
+  attesa.value = 'Collegamento…'
+  try { elenco.value = (await provaDestinazione(dest.value)).file } catch (e) { msg.value = e?.message || String(e) }
   attesa.value = ''
 }
 async function prendi(nome) {
   msg.value = ''
   attesa.value = `Scarico ${nome}…`
-  try {
-    file.value = await scaricaRemoto(remoto.value, nome)
-    letto.value = null
-    remoto.value = null
-  } catch (e) { msg.value = e?.message || String(e) }
+  try { file.value = await scaricaDaDestinazione(dest.value, nome); letto.value = null; dest.value = null } catch (e) { msg.value = e?.message || String(e) }
   attesa.value = ''
-}
-const mb = (b) => Math.round(b / 1048576 * 10) / 10 + ' MB'
-async function scegli() {
-  const f = await scegliBackup()
-  if (f) { file.value = f; letto.value = null; msg.value = '' }
 }
 async function apri() {
   msg.value = ''
-  attesa.value = 'Apertura del backup…'
+  attesa.value = 'Apertura e controllo del backup…'
   try {
     letto.value = await leggiBackup(file.value, pw.value)
     cartella.value = letto.value.riepilogo.cartella
@@ -66,28 +58,29 @@ async function conferma() {
   } catch (e) { msg.value = 'Errore: ' + (e?.message || e) }
   attesa.value = ''
 }
+const mb = (b) => Math.round(b / 1048576 * 10) / 10 + ' MB'
 </script>
 <template>
   <div class="ripristino">
     <div class="filtri">
       <button type="button" @click="scegli">Scegli il file di backup (.oibak)…</button>
-      <button type="button" @click="daServer">Prendi dal server FTP / SFTP…</button>
-      <span class="muto">{{ file || 'nessun file scelto' }}</span>
+      <button type="button" @click="daDestinazione">Prendi da NAS / server FTP / SFTP…</button>
     </div>
-    <div v-if="remoto" class="riquadro">
-      <ServerBackup v-model="remoto" />
-      <div class="azioni"><button type="button" @click="remoto = null">Annulla</button>
-        <button type="button" class="primario" :disabled="!remoto.host || !!attesa" @click="cercaRemoto">Cerca i backup sul server</button></div>
-      <table v-if="elencoRemoto">
+    <p v-if="file" class="muto">File: {{ file }}</p>
+    <div v-if="dest" class="riquadro">
+      <DestinazioneBackup v-model="dest" />
+      <div class="azioni"><button type="button" @click="dest = null">Annulla</button>
+        <button type="button" class="primario" :disabled="!!attesa" @click="cerca">Cerca i backup</button></div>
+      <table v-if="elenco">
         <tbody>
-          <tr v-for="f in elencoRemoto" :key="f.nome"><td>{{ f.nome }}</td><td class="num muto">{{ mb(f.dimensione) }}</td>
+          <tr v-for="f in elenco" :key="f.nome"><td>{{ f.nome }}</td><td class="num muto">{{ mb(f.dimensione) }}</td>
             <td><button type="button" class="piccolo" @click="prendi(f.nome)">Usa questo</button></td></tr>
-          <tr v-if="!elencoRemoto.length"><td class="muto">Nessun file .oibak in questa cartella del server.</td></tr>
+          <tr v-if="!elenco.length"><td class="muto">Nessun backup (.oibak) in questa posizione.</td></tr>
         </tbody>
       </table>
     </div>
     <template v-if="file && !letto">
-      <label>Password del backup (la password locale che usavi quando l'hai creato)
+      <label>Password del backup (la password locale che usavi quando è stato fatto)
         <input v-model="pw" type="password" autocomplete="off" @keyup.enter="apri" /></label>
       <div class="azioni"><button type="button" class="primario" :disabled="!pw || !!attesa" @click="apri">Apri il backup</button></div>
     </template>
@@ -101,7 +94,7 @@ async function conferma() {
       </div>
       <p class="muto">La cassaforte si apre con la sua frase segreta, come prima.
         {{ letto.riepilogo.gmail ? 'Il collegamento a Gmail viene ripristinato; se non funziona basta premere "Ricollega".' : '' }}
-        {{ letto.riepilogo.server ? 'Il collegamento al server viene ripristinato.' : '' }}</p>
+        {{ letto.riepilogo.destinazione ? 'Vengono ripristinate anche la destinazione e la programmazione dei backup.' : '' }}</p>
       <div class="azioni">
         <button type="button" @click="letto = null; pw = ''">Annulla</button>
         <button type="button" class="primario" :disabled="!!attesa || (letto.documenti && !cartella)" @click="conferma">

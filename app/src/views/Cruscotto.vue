@@ -1,4 +1,5 @@
 <script setup>
+import { avvisoBackup } from '../lib/backup.js'
 import ControlloFattura from '../components/ControlloFattura.vue'
 import ModuloAzioneFatta from '../components/ModuloAzioneFatta.vue'
 import { ref } from 'vue'
@@ -78,6 +79,9 @@ const classeGiorni = (d) => { const g = giorniDa(d); return g < 0 ? 'rosso' : g 
 </script>
 
 <template>
+  <div v-if="desktop && avvisoBackup?.livello === 'rosso'" class="riquadro" style="border-left:4px solid var(--rosso);margin-bottom:16px">
+    <strong>Backup:</strong> {{ avvisoBackup.testo }} <router-link to="/backup">Vai a Backup</router-link>
+  </div>
   <div v-if="easyfatt.scaduto" class="riquadro" style="border-left:4px solid var(--rosso);margin-bottom:16px">
     <strong>Importa il nuovo backup di Danea Easyfatt.</strong>
     <span v-if="easyfatt.il"> L'ultima importazione è del {{ dataIt(easyfatt.il) }} ({{ easyfatt.giorni }} giorni fa), con documenti fino al {{ dataIt(easyfatt.dati_al) }}.</span>
