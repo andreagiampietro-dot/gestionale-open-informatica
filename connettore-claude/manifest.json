@@ -2,8 +2,8 @@
   "manifest_version": "0.3",
   "name": "gestionale-open-informatica",
   "display_name": "Gestionale Open Informatica",
-  "version": "0.4.0",
-  "description": "Legge il Gestionale Open Informatica aperto su questo PC: clienti, canoni, scadenze, preventivi, fatture e bollette (sola lettura).",
+  "version": "0.4.1",
+  "description": "Gestionale Open Informatica: clienti, canoni ricorrenti, scadenze, preventivi, fatture, prossime azioni e bollette del trimestre (sola lettura, dal gestionale aperto su questo PC).",
   "long_description": "Collega Claude Desktop al gestionale installato su questo PC. Funziona solo con il gestionale aperto e sbloccato e con il collegamento attivo in Impostazioni → Claude Desktop. Per ora è in sola lettura: non modifica e non cancella niente. Cassaforte, password, accesso alla posta e credenziali del backup non sono mai raggiungibili. I dati letti per rispondere passano dai server di Anthropic.",
   "author": { "name": "Open Informatica" },
   "server": {
