@@ -14,7 +14,10 @@ window.addEventListener('beforeunload', (e) => {
 avvia()
   .then(async () => {
     const { desktop } = await import('./lib/piattaforma.js')
-    if (desktop) (await import('./lib/backup.js')).avviaPianificatore()
+    if (desktop) {
+      (await import('./lib/backup.js')).avviaPianificatore()
+      ;(await import('./lib/connettore.js')).avviaConnettore().catch((e) => console.error(e))
+    }
   })
   .catch((e) => {
     console.error(e)

@@ -4,6 +4,7 @@ import QRCode from 'qrcode'
 import { stato, esci, sincronizza, impostazione, salvaImpostazione, cambiaPasswordLocale, scollegaServer, blocca } from '../lib/dati.js'
 import { token } from '../lib/api.js'
 import CollegaServer from '../components/CollegaServer.vue'
+import ClaudeDesktop from '../components/ClaudeDesktop.vue'
 import { chiama, indirizzoServer } from '../lib/api.js'
 import { desktop, leggiEasyfatt } from '../lib/piattaforma.js'
 import { analizza, importa } from '../lib/importa.js'
@@ -203,6 +204,8 @@ async function cambiaPw() {
       <h2>Backup</h2>
       <p class="muto">Backup completo, programmazione e ripristino sono nella pagina <router-link to="/backup">Backup</router-link> del menu.</p>
     </div>
+
+    <ClaudeDesktop v-if="desktop" />
 
     <div class="riquadro">
       <h2>Collegamento al gestionale Man Evotech</h2>

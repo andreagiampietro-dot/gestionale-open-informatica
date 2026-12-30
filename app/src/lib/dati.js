@@ -155,7 +155,7 @@ function avviaControlloInattivita() {
 }
 
 // Segreti che restano solo su questo PC, cifrati con la password locale (mai sincronizzati col server)
-const SEGRETI_LOCALI = ['gmail', 'backup_remoto', 'backup_destinazione']
+const SEGRETI_LOCALI = ['gmail', 'backup_remoto', 'backup_destinazione', 'mcp_token']
 // dati del backup leggibili anche con l'app bloccata (nessun segreto: la chiave privata è protetta dalla password)
 export const META_BACKUP = ['backup_chiavi', 'backup_piano', 'backup_storico']
 const segretiLetti = {}

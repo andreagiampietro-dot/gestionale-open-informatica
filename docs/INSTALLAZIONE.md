@@ -184,3 +184,18 @@ correzioni, cassaforte, collegamenti Gmail/server, destinazione e programmazione
   si tolgono solo dopo che la nuova è arrivata intera, e solo i file "Backup gestionale …".
 - **Ripristino**: al primo avvio su un PC nuovo ("Ripristina da un backup") o dalla pagina Backup (sostituisce i dati, con conferma), da file
   o direttamente da NAS/FTP/SFTP. Apre anche i backup della 0.3.0.
+
+## 12. Claude Desktop (estensione, sola lettura)
+
+1. Nel gestionale: **Impostazioni → Claude Desktop → Attiva il collegamento**, poi **Copia** il codice di collegamento.
+2. Doppio clic su `gestionale-open-informatica.mcpb` (oppure Claude Desktop → Impostazioni → Estensioni → Impostazioni avanzate → Installa estensione…).
+3. Nella finestra di installazione incolla il codice nel campo **Codice di collegamento** e conferma.
+4. In Claude Desktop chiedi per esempio: "Quali canoni di Open Informatica scadono a gennaio?".
+
+Come funziona e cosa protegge:
+- l'estensione parla solo con `127.0.0.1` (porta 47615) e ogni richiesta deve avere il codice; senza codice il gestionale risponde 401;
+- il collegamento è spento all'inizio, si accende solo con il gestionale aperto e sbloccato e si spegne al blocco;
+- solo lettura, con risposte limitate (al massimo 50 elementi); cassaforte, password, accesso alla posta e credenziali del backup non sono raggiungibili;
+- i dati letti da Claude per rispondere passano dai server di Anthropic.
+
+Ricostruire l'estensione: `cd connettore-claude && npm install && npm run pack`.

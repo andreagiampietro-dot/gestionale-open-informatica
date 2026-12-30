@@ -1,0 +1,19 @@
+{
+  "name": "gestionale-open-informatica-claude",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Estensione di Claude Desktop per leggere il Gestionale Open Informatica (app Windows)",
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --platform=node --target=node18 --format=esm --outfile=server/index.js --banner:js=\"import { createRequire } from 'module'; const require = createRequire(import.meta.url);\"",
+    "pack": "npm run build && mcpb pack . gestionale-open-informatica.mcpb"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2",
+    "esbuild": "0.28.2"
+  }
+}

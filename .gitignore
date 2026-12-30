@@ -6,3 +6,6 @@ server/public/index.html
 *.log
 .DS_Store
 app/src-tauri/firebird/
+connettore-claude/node_modules/
+connettore-claude/*.mcpb
+connettore-claude/server/

@@ -1,3 +1,4 @@
+mod connettore;
 mod backup;
 mod destinazione;
 mod remoto;
@@ -314,6 +315,16 @@ fn mostra_in_cartella(percorso: String, radice: String) -> Result<(), String> {
     { Err("Solo su Windows.".into()) }
 }
 
+/// Collegamento con Claude Desktop: acceso dall'interfaccia (solo se attivato e con il gestionale sbloccato).
+#[tauri::command]
+fn mcp_avvia(app: tauri::AppHandle, stato: tauri::State<'_, std::sync::Arc<connettore::Stato>>, porta: u16, token: String) -> Result<(), String> {
+    connettore::avvia(app, stato.inner().clone(), porta, token)
+}
+#[tauri::command]
+fn mcp_ferma(stato: tauri::State<'_, std::sync::Arc<connettore::Stato>>) { connettore::ferma(&stato) }
+#[tauri::command]
+fn mcp_risposta(stato: tauri::State<'_, std::sync::Arc<connettore::Stato>>, id: u64, corpo: String) { connettore::risposta(&stato, id, corpo) }
+
 /// Apre un file o una cartella con il programma predefinito di Windows (solo dentro la cartella delle bollette).
 #[tauri::command]
 fn apri_percorso(app: tauri::AppHandle, percorso: String, radice: String) -> Result<(), String> {
@@ -540,10 +551,11 @@ fn libreria_firebird(app: &tauri::AppHandle) -> Result<std::path::PathBuf, Strin
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(std::sync::Arc::new(connettore::Stato::default()))
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica, gmail_anteprima, leggi_file_bollette, crea_cartelle, rinomina_sottocartella, elenca_trimestri, sposta_file, togli_cartelle_vuote, crea_eml, outlook_nuova_email, mostra_in_cartella])
+        .invoke_handler(tauri::generate_handler![leggi_easyfatt, salva_file, gmail_collega, gmail_cerca, gmail_salva, gmail_apri_pdf, copia_file, elenca_cartella, apri_percorso, zip_cartella, backup_genera_chiavi, backup_riproteggi, backup_percorso_copia, destinazione_leggi, destinazione_salva, destinazione_prova, backup_esegui, backup_apri, backup_pulisci, backup_estrai_documenti, backup_scarica, gmail_anteprima, leggi_file_bollette, crea_cartelle, rinomina_sottocartella, elenca_trimestri, sposta_file, togli_cartelle_vuote, crea_eml, outlook_nuova_email, mostra_in_cartella, mcp_avvia, mcp_ferma, mcp_risposta])
         .run(tauri::generate_context!())
         .expect("errore all'avvio del gestionale");
 }

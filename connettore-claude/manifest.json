@@ -1,0 +1,55 @@
+{
+  "manifest_version": "0.3",
+  "name": "gestionale-open-informatica",
+  "display_name": "Gestionale Open Informatica",
+  "version": "0.4.0",
+  "description": "Legge il Gestionale Open Informatica aperto su questo PC: clienti, canoni, scadenze, preventivi, fatture e bollette (sola lettura).",
+  "long_description": "Collega Claude Desktop al gestionale installato su questo PC. Funziona solo con il gestionale aperto e sbloccato e con il collegamento attivo in Impostazioni → Claude Desktop. Per ora è in sola lettura: non modifica e non cancella niente. Cassaforte, password, accesso alla posta e credenziali del backup non sono mai raggiungibili. I dati letti per rispondere passano dai server di Anthropic.",
+  "author": { "name": "Open Informatica" },
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.js"],
+      "env": {
+        "GESTIONALE_CODICE": "${user_config.codice}",
+        "GESTIONALE_PORTA": "${user_config.porta}"
+      }
+    }
+  },
+  "tools": [
+    { "name": "riepilogo", "description": "Numeri principali per azienda" },
+    { "name": "cerca_clienti", "description": "Cerca clienti" },
+    { "name": "scheda_cliente", "description": "Scheda di un cliente" },
+    { "name": "canoni_e_scadenze", "description": "Canoni e scadenze in un periodo" },
+    { "name": "preventivi", "description": "Preventivi" },
+    { "name": "fatture", "description": "Fatture in un periodo" },
+    { "name": "prossime_azioni", "description": "Richiami e prossime azioni" },
+    { "name": "bollette_trimestre", "description": "Documenti per la commercialista di un trimestre" }
+  ],
+  "compatibility": {
+    "platforms": ["win32"],
+    "runtimes": { "node": ">=18.0.0" }
+  },
+  "user_config": {
+    "codice": {
+      "type": "string",
+      "title": "Codice di collegamento",
+      "description": "Copialo dal gestionale: Impostazioni → Claude Desktop → Copia.",
+      "sensitive": true,
+      "required": true
+    },
+    "porta": {
+      "type": "number",
+      "title": "Porta",
+      "description": "Lasciala a 47615, salvo che tu l'abbia cambiata nel gestionale.",
+      "default": 47615,
+      "min": 1024,
+      "max": 65535,
+      "required": false
+    }
+  },
+  "keywords": ["gestionale", "clienti", "fatture", "canoni"],
+  "license": "UNLICENSED"
+}
