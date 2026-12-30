@@ -56,4 +56,8 @@ op.sezioni = [{ id: 'a', titolo: 'Caratteristiche dell’antivirus', nota: '', t
 const dop = g.docxPreventivo({ numero: '116-2026', revisione: 0, data: '2026-12-30' }, op, 'Open Informatica', readFileSync(new URL('open.docx', base)))
 assert.ok(testoDi(dop).includes('€ 75,00') && testoDi(dop).includes('Protezione $&amp; specifica'))
 if (process.argv[2]) { const f = (n, b) => writeFileSync(process.argv[2] + '/' + n, b); f('man.docx', dm); f('open.docx', dop); f('righe.docx', ri); f('link.docx', li) }
+// modulo Man: le intestazioni della tabella opzioni restano quelle originali anche con opzioni annuali
+const tm = testoDi(dm)
+assert.ok(tm.includes('Costo licenze/terze parti (IVA escl.)') && !tm.includes('Canone annuale (IVA escl.)'))
+assert.ok(/canone annuale/.test(tm) && tm.includes('/anno'))
 console.log('Preventivi: prove superate')

@@ -1,6 +1,6 @@
 {
   "name": "gestionale-open-informatica-claude",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "description": "Estensione di Claude Desktop per leggere il Gestionale Open Informatica (app Windows)",

@@ -6,7 +6,7 @@ import { z } from 'zod'
 
 const PORTA = Number(process.env.GESTIONALE_PORTA) || 47615
 const CODICE = String(process.env.GESTIONALE_CODICE || '').trim()
-const VERSIONE = '0.6.0'
+const VERSIONE = '0.6.1'
 
 async function chiedi(strumento, argomenti) {
   if (!CODICE) return { errore: 'Manca il codice di collegamento: copialo dal gestionale (Impostazioni → Claude Desktop) nelle impostazioni di questa estensione.' }

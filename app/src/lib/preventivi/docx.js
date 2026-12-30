@@ -232,11 +232,12 @@ function corpoMan(d, p) {
   }
   const opz = d.sezioni.flatMap((z) => z.voci).filter((v) => eOpzione(v.tipo))
   if (opz.length || d.tariffa) {
-    const annue = opz.some((v) => v.tipo === 'opz_annuale')
+    // le intestazioni restano quelle del modulo: se un'opzione è annuale lo dice il testo della voce
+    const nomeOpz = (v) => nomeVoce(v) + (v.dettaglio ? ` (${v.dettaglio})` : '') + (v.tipo === 'opz_annuale' && !/annual[ei]/i.test(`${nomeVoce(v)} ${v.dettaglio || ''}`) ? ' – canone annuale' : '')
     const imp = (v, tipo) => (v.tipo !== tipo ? '-' : v.compreso ? 'Compreso' : (tipo === 'opz_annuale' ? `${euroMan(totaleVoce(v))}/anno` : `+ ${euroMan(totaleVoce(v))}`))
     s += M.vOpzioni + unito(M.opzioni) + unito(M.vOpz) + unito(M.opzioniTesto) + unito(M.vTariffe)
-    s += tabellaDa(M.opzioniTab, [rigaDa(trOpz[0], ['Attività/Funzionalità facoltative', 'Importo una tantum (IVA escl.)', annue ? 'Canone annuale (IVA escl.)' : 'Costo licenze/terze parti (IVA escl.)'], true),
-      ...opz.map((v) => rigaDa(trOpz[1], [nomeVoce(v) + (v.dettaglio ? ` (${v.dettaglio})` : ''), imp(v, 'opz_una'), imp(v, 'opz_annuale')])),
+    s += tabellaDa(M.opzioniTab, [rigaDa(trOpz[0], ['Attività/Funzionalità facoltative', 'Importo una tantum (IVA escl.)', 'Costo licenze/terze parti (IVA escl.)'], true),
+      ...opz.map((v) => rigaDa(trOpz[1], [nomeOpz(v), imp(v, 'opz_una'), imp(v, 'opz_annuale')])),
       rigaDa(trOpz[3], ['Attività aggiuntive (formazione, interventi extra, ecc.)', d.tariffa || DA_PREVENTIVARE, '-'])]) + M.vTariffe
   }
   // condizioni
