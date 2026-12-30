@@ -68,7 +68,7 @@ fn gestisci<R: tauri::Runtime>(app: tauri::AppHandle<R>, st: Arc<Stato>, mut req
     let (tx, rx) = mpsc::channel();
     st.attesa.lock().unwrap().insert(id, tx);
     let _ = app.emit("mcp-richiesta", Richiesta { id, strumento, argomenti: v["argomenti"].clone() });
-    let r = rx.recv_timeout(Duration::from_secs(60));
+    let r = rx.recv_timeout(Duration::from_secs(185));
     st.attesa.lock().unwrap().remove(&id);
     match r {
         Ok(json) => rispondi(req, 200, &json),
@@ -141,6 +141,8 @@ mod prove {
         assert_eq!(chiama(47999, &[("Authorization", &auth), ("Origin", "https://sito.example")], r#"{"strumento":"x"}"#).0, 403);
         assert_eq!(chiama(47999, &[("Authorization", &auth), ("Host", "evil.example:47999")], r#"{"strumento":"x"}"#).0, 403);
         ferma(&st);
-        assert!(ureq::post("http://127.0.0.1:47999/strumento").send_string("{}").is_err());
+        std::thread::sleep(Duration::from_millis(300));
+        let r = ureq::AgentBuilder::new().timeout(Duration::from_secs(3)).build().post("http://127.0.0.1:47999/strumento").set("Authorization", &auth).send_string("{}");
+        assert!(r.is_err(), "dopo ferma non deve rispondere");
     }
 }

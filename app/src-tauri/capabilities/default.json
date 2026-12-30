@@ -11,6 +11,9 @@
     "sql:allow-execute",
     "opener:allow-open-url",
     "dialog:allow-open",
-    "dialog:allow-save"
+    "dialog:allow-save",
+    "core:window:allow-set-focus",
+    "core:window:allow-unminimize",
+    "core:window:allow-show"
   ]
 }

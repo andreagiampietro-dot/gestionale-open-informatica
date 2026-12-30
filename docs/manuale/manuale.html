@@ -31,7 +31,7 @@
 <div class="copertina">
   <h1>Gestionale Open Informatica</h1>
   <div class="sotto">Manuale d'uso dell'app Windows<br>installazione, uso quotidiano, bollette per la commercialista, backup e Claude Desktop</div>
-  <div class="ver">Versione dell'app: 0.4.0 · Estensione Claude: 0.4.1 · Aggiornato al 30 dicembre 2026</div>
+  <div class="ver">Versione dell'app: 0.5.0 · Estensione Claude: 0.5.0 · Aggiornato al 30 dicembre 2026</div>
   <ol class="indice" style="margin-top:14mm">
     <li>Cosa serve installare</li>
     <li>Installazione, primo avvio e aggiornamenti</li>
@@ -155,7 +155,7 @@
 </ol>
 
 <h2 class="nuova">8. Claude Desktop: installazione e frasi da usare</h2>
-<p>Con l'estensione installata puoi chiedere a Claude, in italiano normale, i dati del gestionale. <b>Per ora Claude può solo leggere</b>: non modifica e non cancella niente. Tutte le funzioni manuali restano come prima.</p>
+<p>Con l'estensione installata puoi chiedere a Claude, in italiano normale, i dati del gestionale. Se lo permetti, Claude prepara anche i documenti per la commercialista, chiedendoti ogni volta la conferma nel gestionale. Non cancella mai niente e non invia email. Tutte le funzioni manuali restano come prima.</p>
 <h3>Installazione</h3>
 <ol>
   <li>Nel gestionale: <b>Impostazioni → Claude Desktop</b>, spunta <b>Attiva il collegamento con Claude Desktop</b> e premi <b>Copia</b> sul codice di collegamento.</li>
@@ -177,8 +177,23 @@
   <tr><td>Richiami</td><td><span class="frase">Chi devo richiamare questa settimana?</span> · <span class="frase">Quali azioni sono già scadute?</span></td></tr>
   <tr><td>Bollette</td><td><span class="frase">Cosa manca nelle bollette del 4° trimestre 2026?</span> · <span class="frase">Lo ZIP per la commercialista del trimestre è pronto o va ricreato?</span></td></tr>
 </table>
+<h3>Documenti per la commercialista da Claude</h3>
+<ol>
+  <li>Nel gestionale, <b>Impostazioni → Claude Desktop</b>, spunta <b>Consenti a Claude di preparare i documenti per la commercialista</b> (all'inizio è spento).</li>
+  <li>In Claude Desktop scrivi per esempio: <span class="frase">Prepara i documenti per Daniela del 4° trimestre 2026: cerca le bollette da settembre a dicembre e salvale nel 4° trimestre</span>.</li>
+  <li>Claude cerca nella posta e ti mostra le bollette trovate, cosa manca e il trimestre di destinazione.</li>
+  <li>Ogni passo che scrive sul PC (salvare i PDF, creare lo ZIP, aprire l'email) compare <b>nel gestionale</b> in una finestra con l'elenco esatto e i pulsanti <b>Consenti / Rifiuta</b>. Senza il tuo clic non succede niente; dopo 3 minuti senza risposta la richiesta decade.</li>
+  <li>L'email si apre in Outlook classico con lo ZIP allegato: la controlli e la invii tu.</li>
+</ol>
+<table>
+  <tr><th style="width:24%">Cosa vuoi fare</th><th>Frasi da scrivere</th></tr>
+  <tr><td>Cercare</td><td><span class="frase">Cerca le bollette del 4° trimestre 2026</span> · <span class="frase">Cerca le bollette dal 1° settembre al 31 dicembre 2026</span></td></tr>
+  <tr><td>Salvare</td><td><span class="frase">Salvale tutte nel 4° trimestre</span> · <span class="frase">Salva p1 e p2 nel 4° e p3 nel 1° trimestre 2027</span></td></tr>
+  <tr><td>ZIP ed email</td><td><span class="frase">Crea lo ZIP del 4° trimestre e prepara l'email per Daniela</span> · <span class="frase">Nell'email aggiungi che mando a parte gli XML delle fatture emesse e ricevute</span></td></tr>
+</table>
 <h3>Cosa sapere</h3>
 <ul>
+  <li>Le bollette già salvate in un altro trimestre non vengono salvate di nuovo: Claude te lo segnala, così non le mandi due volte.</li>
   <li>Claude vede al massimo 50 elementi per risposta. Per elenchi completi usa il gestionale ed <b>Esporta in Excel</b>.</li>
   <li>Le due aziende restano separate: specifica "Open Informatica" o "Man Evotech" quando serve.</li>
   <li>Cassaforte, password, accesso alla posta e credenziali del backup non sono mai raggiungibili da Claude.</li>

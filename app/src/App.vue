@@ -6,6 +6,7 @@ import { avvisoBackup } from './lib/backup.js'
 import Accesso from './views/Accesso.vue'
 import Sblocco from './views/Sblocco.vue'
 import PrimoAvvio from './views/PrimoAvvio.vue'
+import ConfermaClaude from './components/ConfermaClaude.vue'
 
 const opzioni = [
   ['Tutti', 'Tutti'],
@@ -60,5 +61,6 @@ const statoSync = computed(() => {
       </div>
       <div class="contenuto"><router-view :key="$route.fullPath" /></div>
     </main>
+    <ConfermaClaude v-if="desktop" />
   </div>
 </template>

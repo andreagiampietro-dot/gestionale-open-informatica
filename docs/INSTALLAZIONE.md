@@ -185,7 +185,7 @@ correzioni, cassaforte, collegamenti Gmail/server, destinazione e programmazione
 - **Ripristino**: al primo avvio su un PC nuovo ("Ripristina da un backup") o dalla pagina Backup (sostituisce i dati, con conferma), da file
   o direttamente da NAS/FTP/SFTP. Apre anche i backup della 0.3.0.
 
-## 12. Claude Desktop (estensione, sola lettura)
+## 12. Claude Desktop (estensione)
 
 1. Nel gestionale: **Impostazioni → Claude Desktop → Attiva il collegamento**, poi **Copia** il codice di collegamento.
 2. Doppio clic su `gestionale-open-informatica.mcpb` (oppure Claude Desktop → Impostazioni → Estensioni → Impostazioni avanzate → Installa estensione…).
@@ -195,7 +195,7 @@ correzioni, cassaforte, collegamenti Gmail/server, destinazione e programmazione
 Come funziona e cosa protegge:
 - l'estensione parla solo con `127.0.0.1` (porta 47615) e ogni richiesta deve avere il codice; senza codice il gestionale risponde 401;
 - il collegamento è spento all'inizio, si accende solo con il gestionale aperto e sbloccato e si spegne al blocco;
-- solo lettura, con risposte limitate (al massimo 50 elementi); cassaforte, password, accesso alla posta e credenziali del backup non sono raggiungibili;
+- lettura con risposte limitate (al massimo 50 elementi); con il permesso "Consenti a Claude di preparare i documenti per la commercialista" anche bollette_salva, pacchetto_crea ed email_commercialista, ognuna con la finestra Consenti/Rifiuta nel gestionale (componente ConfermaClaude, funzione chiediConferma in lib/connettore.js: le future azioni con conferma, per esempio i preventivi, si aggiungono lì); cassaforte, password, accesso alla posta e credenziali del backup non sono raggiungibili;
 - i dati letti da Claude per rispondere passano dai server di Anthropic.
 
 Ricostruire l'estensione: `cd connettore-claude && npm install && npm run pack`.

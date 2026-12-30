@@ -1,6 +1,6 @@
 [package]
 name = "gestionale-open-informatica"
-version = "0.4.0"
+version = "0.5.0"
 description = "Gestionale clienti Open Informatica"
 authors = ["Open Informatica"]
 edition = "2021"

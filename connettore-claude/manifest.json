@@ -2,16 +2,20 @@
   "manifest_version": "0.3",
   "name": "gestionale-open-informatica",
   "display_name": "Gestionale Open Informatica",
-  "version": "0.4.1",
-  "description": "Gestionale Open Informatica: clienti, canoni ricorrenti, scadenze, preventivi, fatture, prossime azioni e bollette del trimestre (sola lettura, dal gestionale aperto su questo PC).",
-  "long_description": "Collega Claude Desktop al gestionale installato su questo PC. Funziona solo con il gestionale aperto e sbloccato e con il collegamento attivo in Impostazioni → Claude Desktop. Per ora è in sola lettura: non modifica e non cancella niente. Cassaforte, password, accesso alla posta e credenziali del backup non sono mai raggiungibili. I dati letti per rispondere passano dai server di Anthropic.",
-  "author": { "name": "Open Informatica" },
+  "version": "0.5.0",
+  "description": "Gestionale Open Informatica: clienti, canoni, scadenze, preventivi, fatture, prossime azioni e bollette; prepara i documenti per la commercialista con la tua conferma nel gestionale.",
+  "long_description": "Collega Claude Desktop al gestionale installato su questo PC. Funziona solo con il gestionale aperto e sbloccato e con il collegamento attivo in Impostazioni → Claude Desktop. Legge i dati; se lo permetti, cerca e salva le bollette, crea lo ZIP e apre l'email per la commercialista in Outlook classico, chiedendo ogni volta la conferma nel gestionale. Non cancella e non invia niente. Cassaforte, password, accesso alla posta e credenziali del backup non sono mai raggiungibili. I dati letti per rispondere passano dai server di Anthropic.",
+  "author": {
+    "name": "Open Informatica"
+  },
   "server": {
     "type": "node",
     "entry_point": "server/index.js",
     "mcp_config": {
       "command": "node",
-      "args": ["${__dirname}/server/index.js"],
+      "args": [
+        "${__dirname}/server/index.js"
+      ],
       "env": {
         "GESTIONALE_CODICE": "${user_config.codice}",
         "GESTIONALE_PORTA": "${user_config.porta}"
@@ -19,18 +23,62 @@
     }
   },
   "tools": [
-    { "name": "riepilogo", "description": "Numeri principali per azienda" },
-    { "name": "cerca_clienti", "description": "Cerca clienti" },
-    { "name": "scheda_cliente", "description": "Scheda di un cliente" },
-    { "name": "canoni_e_scadenze", "description": "Canoni e scadenze in un periodo" },
-    { "name": "preventivi", "description": "Preventivi" },
-    { "name": "fatture", "description": "Fatture in un periodo" },
-    { "name": "prossime_azioni", "description": "Richiami e prossime azioni" },
-    { "name": "bollette_trimestre", "description": "Documenti per la commercialista di un trimestre" }
+    {
+      "name": "riepilogo",
+      "description": "Numeri principali per azienda"
+    },
+    {
+      "name": "cerca_clienti",
+      "description": "Cerca clienti"
+    },
+    {
+      "name": "scheda_cliente",
+      "description": "Scheda di un cliente"
+    },
+    {
+      "name": "canoni_e_scadenze",
+      "description": "Canoni e scadenze in un periodo"
+    },
+    {
+      "name": "preventivi",
+      "description": "Preventivi"
+    },
+    {
+      "name": "fatture",
+      "description": "Fatture in un periodo"
+    },
+    {
+      "name": "prossime_azioni",
+      "description": "Richiami e prossime azioni"
+    },
+    {
+      "name": "bollette_trimestre",
+      "description": "Documenti per la commercialista di un trimestre"
+    },
+    {
+      "name": "bollette_cerca",
+      "description": "Cerca le bollette nella posta"
+    },
+    {
+      "name": "bollette_salva",
+      "description": "Salva le bollette (con conferma)"
+    },
+    {
+      "name": "pacchetto_crea",
+      "description": "Crea lo ZIP per la commercialista (con conferma)"
+    },
+    {
+      "name": "email_commercialista",
+      "description": "Apre l'email per la commercialista in Outlook (con conferma, non invia)"
+    }
   ],
   "compatibility": {
-    "platforms": ["win32"],
-    "runtimes": { "node": ">=18.0.0" }
+    "platforms": [
+      "win32"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
   },
   "user_config": {
     "codice": {
@@ -50,6 +98,11 @@
       "required": false
     }
   },
-  "keywords": ["gestionale", "clienti", "fatture", "canoni"],
+  "keywords": [
+    "gestionale",
+    "clienti",
+    "fatture",
+    "canoni"
+  ],
   "license": "UNLICENSED"
 }
