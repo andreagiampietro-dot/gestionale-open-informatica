@@ -154,6 +154,22 @@ function avviaControlloInattivita() {
   }, 30000)
 }
 
+// Segreti che restano solo su questo PC, cifrati con la password locale (mai sincronizzati col server)
+const SEGRETI_LOCALI = ['gmail']
+const segretiLetti = {}
+/** Legge un segreto locale (app Windows). */
+export async function segretoLocale(k) {
+  if (!locale?.cifrato) return null
+  segretiLetti[k] = await locale.metaCifrato(k)
+  return segretiLetti[k]
+}
+/** Salva (o cancella con null) un segreto locale (app Windows). */
+export async function salvaSegretoLocale(k, v) {
+  if (!locale?.cifrato) throw new Error("Disponibile solo nell'app Windows.")
+  segretiLetti[k] = v
+  await locale.scriviMetaCifrato(k, v)
+}
+
 /** Imposta (o reimposta) la chiave locale a partire dalla password e cifra tutti i dati locali. */
 async function preparaChiaveLocale(password, nome) {
   const sale = nuovoSale()
@@ -164,6 +180,7 @@ async function preparaChiaveLocale(password, nome) {
   if (stato.utente) await locale.scriviMetaCifrato('utente', JSON.stringify(stato.utente))
   if (stato.account) await locale.scriviMetaCifrato('account', JSON.stringify(stato.account))
   if (token()) await locale.scriviMetaCifrato('token', token())
+  for (const k of SEGRETI_LOCALI) if (segretiLetti[k]) await locale.scriviMetaCifrato(k, segretiLetti[k])
   await locale.scriviMeta('sale', sale)
   await locale.scriviMeta('verifica', await creaVerifica(chiave))
   await locale.scriviMeta('email', nome)
@@ -174,6 +191,7 @@ export async function cambiaPasswordLocale(attuale, nuova) {
   const chiave = await derivaChiave(attuale, await locale.meta('sale'))
   if (!(await controllaVerifica(chiave, await locale.meta('verifica')))) throw new Error('La password attuale non è corretta.')
   if (nuova.length < 8) throw new Error('La nuova password deve avere almeno 8 caratteri.')
+  for (const k of SEGRETI_LOCALI) await segretoLocale(k) // letti con la chiave attuale, poi ricifrati
   await preparaChiaveLocale(nuova, stato.utente.nome)
 }
 

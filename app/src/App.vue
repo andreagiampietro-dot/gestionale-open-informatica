@@ -38,6 +38,7 @@ const statoSync = computed(() => {
       <router-link to="/trattative">Trattative</router-link>
       <router-link to="/scadenze">Scadenze</router-link>
       <router-link to="/catalogo">Catalogo servizi</router-link>
+      <router-link to="/bollette">Bollette e utenze</router-link>
       <router-link to="/cassaforte">Cassaforte</router-link>
       <router-link to="/impostazioni">Impostazioni</router-link>
       <a v-if="impostazione('link_man')" href="#" @click.prevent="apriLink(impostazione('link_man'))">Gestionale Man Evotech ↗</a>

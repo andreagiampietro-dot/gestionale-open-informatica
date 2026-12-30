@@ -13,6 +13,7 @@ export const router = createRouter({
     { path: '/trattative', component: () => import('./views/Trattative.vue') },
     { path: '/scadenze', component: () => import('./views/Scadenze.vue') },
     { path: '/catalogo', component: () => import('./views/Catalogo.vue') },
+    { path: '/bollette', component: () => import('./views/Bollette.vue') },
     { path: '/cassaforte', component: () => import('./views/Cassaforte.vue') },
     { path: '/impostazioni', component: () => import('./views/Impostazioni.vue') },
   ],

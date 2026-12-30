@@ -143,3 +143,23 @@ di quella azienda); *Entrambi* mostra solo i clienti in comune; *Tutti* mette le
 Sostituisci i file tranne `config.php`. Se nella nuova versione `schema/mysql.sql` è cambiato,
 rilancia `sudo mariadb gestionale < schema/mysql.sql` (le tabelle esistenti non vengono toccate;
 le modifiche alle colonne sono descritte nelle note di rilascio).
+
+## 10. Bollette dalla posta (app Windows)
+
+La pagina **Bollette e utenze** cerca nella casella Gmail di openinformatica.it le email dei fornitori
+(Edison, TIM, Plenitude… elenco modificabile), trimestre per trimestre, e ne estrae i PDF allegati:
+un clic sul PDF lo apre, "Salva PDF" li copia in `<cartella>\<anno>-T<trimestre>\<fornitore>\`.
+L'accesso è in **sola lettura** (permesso `gmail.readonly`): il gestionale non può inviare, spostare o cancellare email.
+
+Collegamento, da fare una volta sola (serve un account amministratore del dominio o il proprio account Workspace):
+
+1. Apri https://console.cloud.google.com/ con l'account openinformatica.it e crea un progetto, ad esempio "Gestionale".
+2. *API e servizi → Libreria*: cerca **Gmail API** e premi **Abilita**.
+3. *API e servizi → Schermata consenso OAuth*: tipo utente **Interno** (solo utenti del dominio, non serve la verifica di Google),
+   nome app "Gestionale Open Informatica", email di assistenza la tua. Salva.
+4. *API e servizi → Credenziali → Crea credenziali → ID client OAuth*: tipo applicazione **App desktop**, nome "Gestionale PC". Crea.
+5. Copia **ID client** e **Client secret** nel riquadro "Casella di posta" della pagina Bollette e premi **Collega la casella**.
+   Si apre il browser: accedi con la casella openinformatica.it e consenti la lettura.
+
+Il permesso resta cifrato con la password locale, solo su quel PC (non va sul server). Per revocarlo: pulsante "Scollega"
+oppure https://myaccount.google.com/permissions.
