@@ -144,6 +144,8 @@ Sostituisci i file tranne `config.php`. Se nella nuova versione `schema/mysql.sq
 rilancia `sudo mariadb gestionale < schema/mysql.sql` (le tabelle esistenti non vengono toccate;
 le modifiche alle colonne sono descritte nelle note di rilascio).
 
+Dalla 0.6.0 la tabella `preventivi` ha quattro colonne in più. Su un server installato prima, oltre a rilanciare lo schema, aggiungile con `ALTER TABLE preventivi ADD COLUMN …` copiando la definizione di `revisione`, `inviato_il`, `dati` e `totale_esterno` da `schema/mysql.sql`.
+
 ## 10. Bollette dalla posta (app Windows)
 
 La pagina **Bollette e utenze** cerca nella casella Gmail di openinformatica.it le email dei fornitori
@@ -169,7 +171,7 @@ oppure https://myaccount.google.com/permissions.
 
 ## 11. Backup completo e passaggio a un altro PC (app Windows)
 
-Voce di menu **Backup**. Un backup è un unico file cifrato `.oibak` con: copia dell'archivio locale (le 16 tabelle, impostazioni,
+Voce di menu **Backup**. Un backup è un unico file cifrato `.oibak` con: copia dell'archivio locale (tutte le tabelle, impostazioni, preventivi con revisioni e listino, cartella dei preventivi,
 correzioni, cassaforte, collegamenti Gmail/server, destinazione e programmazione dei backup) e la cartella delle bollette con i documenti.
 
 - **Attivazione** (una volta): si scrive la password locale e il gestionale crea una coppia di chiavi. La chiave privata è protetta dalla
