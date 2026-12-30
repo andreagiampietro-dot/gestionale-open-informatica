@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Gestionale Open Informatica – Manuale</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  body { font-family: "Segoe UI", "Inter", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1f2937; }
+  h1 { font-size: 24pt; color: #1e4a73; margin: 0 0 4mm; }
+  h2 { font-size: 15pt; color: #1e4a73; border-bottom: 2px solid #1e4a73; padding-bottom: 2mm; margin-top: 9mm; break-after: avoid; }
+  h3 { font-size: 11.5pt; color: #1e4a73; margin: 5mm 0 1.5mm; break-after: avoid; }
+  p, li { margin: 1.2mm 0; }
+  ul, ol { padding-left: 6mm; margin: 1mm 0 2mm; }
+  table { border-collapse: collapse; width: 100%; margin: 2mm 0 3mm; font-size: 9.5pt; break-inside: auto; }
+  th, td { border: 1px solid #d1d5db; padding: 1.6mm 2.2mm; text-align: left; vertical-align: top; }
+  th { background: #eef4fb; }
+  tr { break-inside: avoid; }
+  .copertina { height: 245mm; display: flex; flex-direction: column; justify-content: center; break-after: page; }
+  .copertina .sotto { font-size: 13pt; color: #4b5563; }
+  .copertina .ver { margin-top: 12mm; color: #6b7280; }
+  .box { background: #f3f6fa; border-left: 4px solid #1e4a73; padding: 2.5mm 4mm; margin: 3mm 0; break-inside: avoid; }
+  .att { background: #fff4e5; border-left: 4px solid #d97706; padding: 2.5mm 4mm; margin: 3mm 0; break-inside: avoid; }
+  .frase { font-family: inherit; background: #eef4fb; border-radius: 3px; padding: 0 1.5mm; }
+  code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f3f4f6; padding: 0 1mm; }
+  .indice li { margin: 0.6mm 0; }
+  .nuova { break-before: page; }
+</style>
+</head>
+<body>
+
+<div class="copertina">
+  <h1>Gestionale Open Informatica</h1>
+  <div class="sotto">Manuale d'uso dell'app Windows<br>installazione, uso quotidiano, bollette per la commercialista, backup e Claude Desktop</div>
+  <div class="ver">Versione dell'app: 0.4.0 · Estensione Claude: 0.4.1 · Aggiornato al 30 dicembre 2026</div>
+  <ol class="indice" style="margin-top:14mm">
+    <li>Cosa serve installare</li>
+    <li>Installazione, primo avvio e aggiornamenti</li>
+    <li>Le due aziende</li>
+    <li>Le pagine del gestionale</li>
+    <li>Import mensile da Danea Easyfatt</li>
+    <li>Bollette e pacchetto per la commercialista (ogni trimestre)</li>
+    <li>Backup e passaggio a un altro PC</li>
+    <li>Claude Desktop: installazione e frasi da usare</li>
+    <li>Password e sicurezza</li>
+    <li>Problemi frequenti</li>
+  </ol>
+</div>
+
+<h2>1. Cosa serve installare</h2>
+<table>
+  <tr><th style="width:34%">Cosa</th><th style="width:16%">Serve per</th><th style="width:50%">Dove si trova / note</th></tr>
+  <tr><td><b>Gestionale</b> (<code>Gestionale_Open_Informatica_&lt;versione&gt;_setup.exe</code>)</td><td>Tutto</td><td>Cartella <code>Open Informatica Sviluppo\App Windows</code>. Windows 10 o 11. Il motore per leggere i backup Danea è già incluso.</td></tr>
+  <tr><td><b>Danea Easyfatt</b> (già installato)</td><td>Fatture, clienti, preventivi di Open Informatica</td><td>Il gestionale legge il file di backup <code>.bef</code>; Easyfatt non viene toccato.</td></tr>
+  <tr><td><b>Outlook classico</b> con l'account Open Informatica</td><td>Email alla commercialista</td><td>Il gestionale apre un messaggio nuovo in Outlook classico. Con il "nuovo Outlook" di Windows non funziona: in quel caso si usa "Copia testo".</td></tr>
+  <tr><td><b>Casella Google Workspace</b> openinformatica.it + app Google "Gestionale" (già creata)</td><td>Cercare le bollette nella posta</td><td>Accesso in sola lettura. ID client e client secret sono nella console Google Cloud (vedi § 6).</td></tr>
+  <tr><td><b>Claude Desktop</b> + estensione <code>Gestionale_Open_Informatica_Claude_&lt;versione&gt;.mcpb</code></td><td>Fare domande a Claude sui dati</td><td>Facoltativo. Vedi § 8.</td></tr>
+  <tr><td>NAS, Google Drive per desktop o server FTP/SFTP</td><td>Backup fuori dal PC</td><td>Facoltativo ma consigliato. Vedi § 7.</td></tr>
+</table>
+<div class="box">Il gestionale funziona <b>senza server e senza internet</b>: i dati stanno sul PC, cifrati con la password locale. Internet serve solo per la posta, Claude e i backup su NAS/FTP remoti.</div>
+
+<h2>2. Installazione, primo avvio e aggiornamenti</h2>
+<h3>Prima installazione</h3>
+<ol>
+  <li>Avvia il file <code>…_setup.exe</code> più recente della cartella App Windows e segui l'installazione.</li>
+  <li>Al primo avvio scegli il tuo nome e una <b>password locale</b>. Serve ad aprire il gestionale e cifra i dati sul disco.</li>
+  <li>Su un PC nuovo, se hai un backup, scegli invece <b>"Ripristina da un backup"</b> (vedi § 7): ritrovi tutto com'era.</li>
+</ol>
+<div class="att">La password locale non si recupera. Se la dimentichi, i dati del PC non si aprono più: per questo serve il backup (§ 7), che si apre con la password valida quando è stato fatto.</div>
+<h3>Uso di tutti i giorni</h3>
+<ul>
+  <li>A ogni apertura, e dopo 15 minuti senza usarlo, il gestionale si <b>blocca</b> e chiede la password locale. Il pulsante <b>Blocca</b> in basso a sinistra lo blocca subito.</li>
+  <li>Ogni tabella ha <b>Esporta in Excel</b> in alto a destra.</li>
+</ul>
+<h3>Aggiornare</h3>
+<p>Avvia il nuovo <code>setup.exe</code> sopra la versione installata: <b>i dati restano</b>. Non serve disinstallare. Ogni installer ha un numero di versione nuovo: usa sempre quello con il numero più alto.</p>
+
+<h2>3. Le due aziende</h2>
+<p>In alto c'è il selettore <b>Azienda</b>:</p>
+<ul>
+  <li><b>Open Informatica</b> e <b>Man Evotech</b>: solo documenti, canoni, preventivi e bilancio di quell'azienda. I clienti in comune compaiono in tutte e due, ma con i soli documenti di quell'azienda.</li>
+  <li><b>Entrambi</b>: solo i clienti in comune.</li>
+  <li><b>Tutti</b>: le due aziende affiancate, con il totale.</li>
+</ul>
+<p>"Man Informatica" è il nome della divisione IT di Man Evotech: nel gestionale è sempre <i>Man Evotech</i>.</p>
+
+<h2>4. Le pagine del gestionale</h2>
+<table>
+  <tr><th style="width:22%">Pagina</th><th>A cosa serve</th></tr>
+  <tr><td><b>Cruscotto</b></td><td>Il colpo d'occhio: prossime azioni entro 14 giorni, rinnovi dei canoni entro 60 giorni, scadenze vicine, trattative per fase, clienti per stato e settore. Pulsante <b>Fatto / Inviato</b> per segnare un'azione fatta: scrive una nota nel diario del cliente e propone il prossimo richiamo. Avvisi in rosso per backup mancante e per import Danea più vecchio di un mese.</td></tr>
+  <tr><td><b>Clienti</b></td><td>Elenco con filtri (stato, settore, priorità, azienda) e ricerca. <b>Nuovo cliente</b> per aggiungerne uno.</td></tr>
+  <tr><td><b>Scheda cliente</b></td><td>Si apre cliccando un cliente. Stato scelto a mano in testa (le importazioni non lo cambiano), anagrafica, <b>Cosa proporgli</b>, commesse e canoni, preventivi, prossime azioni, <b>Diario attività</b> (telefonate, email, visite, note) e Fatto / Inviato.</td></tr>
+  <tr><td><b>Analisi ricavi</b></td><td>Andamento per anno, ricavi per categoria, primi clienti, principali fornitori, bilancio indicativo di Open Informatica e della divisione IT di Man Evotech.</td></tr>
+  <tr><td><b>Ricorrenti e scadenziario</b></td><td>I canoni ricavati dalle fatture (stessa voce fatturata a intervalli regolari) con la prossima fattura attesa e lo stato: <i>Attiva</i>, <i>In ritardo</i> (la fattura attesa non c'è ancora), <i>Interrotta</i>. Ogni voce si corregge a mano: canone sì/no, cessata, importo, cadenza, prossima data. Le correzioni restano anche dopo nuove importazioni. Totali mese per mese per i prossimi 12 mesi.</td></tr>
+  <tr><td><b>Commesse e canoni</b></td><td>Commesse e canoni (quelli di Open Informatica vengono creati dalle ricorrenze a ogni import Danea).</td></tr>
+  <tr><td><b>Preventivi</b></td><td>Preventivi aperti e chiusi, con tasso di accettazione dell'anno.</td></tr>
+  <tr><td><b>Trattative</b></td><td>Opportunità per fase (Da contattare → Vinto/Perso), con valore una tantum e canone mensile.</td></tr>
+  <tr><td><b>Scadenze</b></td><td>Licenze, antivirus, domini, certificati, garanzie dei clienti.</td></tr>
+  <tr><td><b>Catalogo servizi</b></td><td>I servizi offerti; cliccando un servizio vedi i clienti che lo hanno.</td></tr>
+  <tr><td><b>Bollette e utenze</b></td><td>Bollette dalla posta e documenti per la commercialista: vedi § 6.</td></tr>
+  <tr><td><b>Cassaforte</b></td><td>Credenziali dei servizi dei clienti, cifrate con una <b>frase segreta</b> diversa dalla password locale. Si apre con <b>Apri</b>, si richiude con <b>Chiudi cassaforte</b>. Mai raggiungibile da Claude.</td></tr>
+  <tr><td><b>Backup</b></td><td>Backup completo, programmato o a mano, e ripristino: vedi § 7. Il pallino colorato nel menu avvisa se un backup manca o è fallito.</td></tr>
+  <tr><td><b>Impostazioni</b></td><td>Importazioni (Danea, Excel, Man Evotech), cambio password locale, collegamento a Claude Desktop, server (facoltativo, non ancora in uso).</td></tr>
+</table>
+
+<h2>5. Import mensile da Danea Easyfatt</h2>
+<ol>
+  <li>In Easyfatt fai il backup (file <code>.bef</code>).</li>
+  <li>Nel gestionale: <b>Impostazioni → Importa da Danea Easyfatt</b>, scegli il file <code>.bef</code>, controlla il riepilogo e conferma.</li>
+</ol>
+<ul>
+  <li>Entrano clienti, fatture, note di credito, preventivi, ordini e acquisti, tutti come <i>Open Informatica</i>. Si può ripetere quando vuoi: non crea doppioni.</li>
+  <li>Dopo l'import si aggiornano canoni, scadenziario e i segni "Già fatturata".</li>
+  <li>Se l'ultimo import ha più di 31 giorni, il cruscotto te lo ricorda.</li>
+  <li>Gli XML delle fatture elettroniche <b>non</b> sono nel backup Danea: per la commercialista si scaricano ancora da Danea a mano.</li>
+</ul>
+
+<h2 class="nuova">6. Bollette e pacchetto per la commercialista (ogni trimestre)</h2>
+<h3>Preparazione (una volta sola)</h3>
+<ol>
+  <li><b>Collega la casella</b>: nel riquadro "Casella di posta" della pagina Bollette incolla ID client e client secret dell'app Google "Gestionale" (console.cloud.google.com, progetto Gestionale → API e servizi → Credenziali) e premi <b>Collega la casella</b>. Nel browser accedi con la casella openinformatica.it e consenti la lettura. Il permesso è solo lettura: il gestionale non può inviare, spostare o cancellare email.</li>
+  <li><b>Scegli la cartella generale</b> con <b>Scegli cartella…</b>. Oggi è <code>Documenti Commercialista 2026\Ottobre - Dicembre\NOXML</code>. Dentro il gestionale crea <code>&lt;anno&gt;-T&lt;trimestre&gt;\&lt;fornitore o voce&gt;</code>, per esempio <code>2026-T4\TIM</code>. Le sottocartelle nascono solo quando c'è un file da metterci; quelle vuote create dal gestionale vengono tolte.</li>
+  <li><b>Fornitori</b>: Edison, TIM e Plenitude sono attivi (WindTre no: arriva la fattura elettronica). Con <b>Modifica elenco</b> cambi indirizzo, nome della cartella (i file già salvati vengono spostati) o aggiungi fornitori.</li>
+</ol>
+<h3>Ogni trimestre</h3>
+<ol>
+  <li><b>Cerca</b>: scegli anno e trimestre e premi <b>Cerca nella posta</b>. Per date diverse spunta <b>Personalizza intervallo</b> e scrivi "dal" e "al" (utile per le bollette Edison a cavallo di due trimestri). L'anno si può scrivere a mano: il nuovo anno compare da solo dal 1° gennaio. Nelle prime settimane del trimestre viene proposto quello appena chiuso.</li>
+  <li><b>Salva nel trimestre</b>: è il trimestre con cui mandi i documenti. Vale per tutti i PDF trovati, si cambia quando vuoi e resta anche dopo una nuova ricerca. Accanto a ogni PDF puoi scegliere un trimestre diverso solo per quella bolletta; per più bollette selezionale e usa <b>Selezionate in… → Applica</b>.</li>
+  <li><b>Controlla</b>: 🔍 mostra il PDF in anteprima, il nome apre il PDF. Sotto ogni PDF vedi dove verrà salvato.</li>
+  <li><b>Salva</b>: <b>Salva</b> accanto al singolo PDF oppure <b>Salva N PDF</b> per quelli spuntati. Compare "✓ salvato". Se una bolletta è già salvata in un altro trimestre vedi "già in 2026-T3" e il pulsante <b>Sposta qui</b>: il salvataggio di gruppo la salta, così non la mandi due volte.</li>
+  <li><b>Documenti a mano</b> (TARI, SMAT, assicurazioni, bollo, nota spese…): nel riquadro "Cartella del trimestre" premi <b>+ aggiungi</b> sulla voce o scrivi una voce nuova e premi <b>Aggiungi file…</b>. Il file viene copiato, l'originale resta dov'è.</li>
+  <li><b>Dimenticanze</b>: ogni file della cartella ha la colonna <b>Trimestre</b> per spostarlo in un altro trimestre, anche già chiuso; con le caselle e <b>Sposta in un altro trimestre…</b> ne sposti più insieme. Per aggiungere qualcosa a un trimestre passato, sceglilo nel titolo "Cartella del …" e aggiungi.</li>
+  <li><b>Pacchetto</b>: <b>Crea pacchetto per la commercialista (ZIP)</b>. Prima ti avvisa se mancano voci ("Ancora da raccogliere"). Lo ZIP <code>2026-T4 documenti per la commercialista.zip</code> viene creato nella cartella generale, accanto a <code>2026-T4</code>, e contiene solo i file (niente cartelle vuote). Se poi cambi documenti di quel trimestre, un avviso arancione ti dice di ricrearlo.</li>
+  <li><b>Email</b>: dopo lo ZIP si apre "Email per la commercialista" con destinatario (d.ballesio@studioballesio.com), oggetto e testo già pronti con l'elenco di quanto mandi, diviso per utenza. Aggiungi righe libere (pulsanti rapidi per XML fatture emesse e ricevute, beni strumentali, fatture estere) e correggi il testo se serve. <b>Apri email in Outlook classico</b> apre il messaggio con lo ZIP allegato e l'account Open Informatica; controlla e premi Invia. In alternativa <b>Copia testo</b> e allega lo ZIP a mano. Gli XML di Danea non sono nello ZIP: allegali tu in Outlook.</li>
+</ol>
+<div class="box">Il gestionale non spedisce mai email da solo: l'invio lo fai sempre tu da Outlook.</div>
+
+<h2>7. Backup e passaggio a un altro PC</h2>
+<h3>Attivazione (una volta)</h3>
+<p>Menu <b>Backup</b> → scrivi la password locale e attiva. Da lì in poi i backup partono anche con il gestionale bloccato, senza che la password venga conservata.</p>
+<h3>Cosa contiene</h3>
+<p>Un unico file cifrato <code>.oibak</code> con tutto: dati, impostazioni, correzioni, cassaforte, collegamenti a posta e Claude, destinazione e programmazione dei backup, e la cartella delle bollette con i documenti.</p>
+<h3>Dove salvarlo</h3>
+<ul>
+  <li><b>Destinazione</b>: cartella del PC, NAS (<code>\\nas\cartella</code>, con utente e password se servono), cartella di Google Drive per desktop, server SFTP o FTP. Le credenziali restano nel Gestore credenziali di Windows. Con FTP semplice la password viaggia in chiaro: meglio SFTP.</li>
+  <li><b>Fai un backup adesso</b>: nella destinazione oppure scegliendo dove salvarlo. Ogni file viene riletto e controllato.</li>
+  <li><b>Backup programmato</b>: ogni giorno o settimana all'ora scelta, mentre il gestionale è aperto. Se il PC era spento parte poco dopo la riapertura; se fallisce riprova ogni ora e lo segnala. Si tengono le ultime N copie.</li>
+</ul>
+<h3>Rimettere tutto su un altro PC</h3>
+<ol>
+  <li>Installa il gestionale (§ 2) e, se usi le email, Outlook classico con l'account Open Informatica.</li>
+  <li>Al primo avvio scegli <b>Ripristina da un backup</b>: dal file oppure direttamente da NAS/FTP/SFTP.</li>
+  <li>Scrivi la password locale valida quando è stato fatto il backup: diventa la password del nuovo PC.</li>
+  <li>Scegli dove rimettere la cartella delle bollette.</li>
+  <li>Se usi Claude Desktop, reinstalla l'estensione (§ 8): il codice di collegamento viene ripristinato con il backup e si copia da Impostazioni → Claude Desktop.</li>
+</ol>
+
+<h2 class="nuova">8. Claude Desktop: installazione e frasi da usare</h2>
+<p>Con l'estensione installata puoi chiedere a Claude, in italiano normale, i dati del gestionale. <b>Per ora Claude può solo leggere</b>: non modifica e non cancella niente. Tutte le funzioni manuali restano come prima.</p>
+<h3>Installazione</h3>
+<ol>
+  <li>Nel gestionale: <b>Impostazioni → Claude Desktop</b>, spunta <b>Attiva il collegamento con Claude Desktop</b> e premi <b>Copia</b> sul codice di collegamento.</li>
+  <li>In Claude Desktop vai in <b>Impostazioni → Estensioni → Impostazioni avanzate → Installa estensione…</b> e scegli <code>Gestionale_Open_Informatica_Claude_&lt;versione&gt;.mcpb</code>. Attenzione: è la sezione <b>Estensioni</b>, non Plugin. Se non succede niente, nello stesso punto usa <b>Installa estensione non compressa</b> e scegli la cartella <code>App Windows\Estensione Claude …</code>.</li>
+  <li>Quando lo chiede, incolla il codice nel campo <b>Codice di collegamento</b>. Lascia la porta a 47615.</li>
+  <li>Usa una <b>chat normale</b> di Claude Desktop, con l'estensione attiva.</li>
+</ol>
+<div class="att">Funziona solo con il <b>gestionale aperto e sbloccato</b>. Quando si blocca, il collegamento si spegne da solo e Claude risponde che il gestionale è bloccato: sbloccalo e richiedi.</div>
+<h3>Frasi di esempio</h3>
+<p>Se Claude cerca nella posta o nei file invece che nel gestionale, comincia la frase con <span class="frase">"Usa il gestionale: …"</span>.</p>
+<table>
+  <tr><th style="width:24%">Cosa vuoi sapere</th><th>Frasi da scrivere</th></tr>
+  <tr><td>Situazione generale</td><td><span class="frase">Dammi il riepilogo del gestionale</span> · <span class="frase">Quanto valgono in un anno i canoni attivi di Open Informatica?</span> · <span class="frase">Quando ho importato Danea l'ultima volta?</span></td></tr>
+  <tr><td>Clienti</td><td><span class="frase">Cerca i clienti di Collegno</span> · <span class="frase">Quali clienti dormienti ha Open Informatica?</span> · <span class="frase">Trova il cliente con partita IVA 0123…</span></td></tr>
+  <tr><td>Scheda di un cliente</td><td><span class="frase">Fammi la scheda di Acustica</span> · <span class="frase">Cosa posso proporre a Mediaconsul e cosa ha già?</span> · <span class="frase">Quali fatture ha avuto Viglietti quest'anno?</span></td></tr>
+  <tr><td>Canoni e scadenze</td><td><span class="frase">Quali canoni di Open Informatica scadono a gennaio?</span> · <span class="frase">Quali canoni sono in ritardo e non ancora fatturati?</span> · <span class="frase">Cosa scade nei prossimi 60 giorni tra licenze e domini?</span></td></tr>
+  <tr><td>Preventivi</td><td><span class="frase">Quali preventivi sono ancora aperti e quanto valgono?</span> · <span class="frase">Preventivi accettati di Man Evotech</span></td></tr>
+  <tr><td>Fatture</td><td><span class="frase">Quanto ho fatturato con Open Informatica nel 4° trimestre 2026?</span> · <span class="frase">Ultime fatture di Acustica</span></td></tr>
+  <tr><td>Richiami</td><td><span class="frase">Chi devo richiamare questa settimana?</span> · <span class="frase">Quali azioni sono già scadute?</span></td></tr>
+  <tr><td>Bollette</td><td><span class="frase">Cosa manca nelle bollette del 4° trimestre 2026?</span> · <span class="frase">Lo ZIP per la commercialista del trimestre è pronto o va ricreato?</span></td></tr>
+</table>
+<h3>Cosa sapere</h3>
+<ul>
+  <li>Claude vede al massimo 50 elementi per risposta. Per elenchi completi usa il gestionale ed <b>Esporta in Excel</b>.</li>
+  <li>Le due aziende restano separate: specifica "Open Informatica" o "Man Evotech" quando serve.</li>
+  <li>Cassaforte, password, accesso alla posta e credenziali del backup non sono mai raggiungibili da Claude.</li>
+  <li>I dati che Claude legge per rispondere passano dai server di Anthropic. Il gestionale manda solo quello che serve alla domanda.</li>
+  <li>In <b>Impostazioni → Claude Desktop → "Cosa può leggere Claude… e ultime richieste"</b> vedi ogni richiesta arrivata e se è andata bene.</li>
+  <li><b>Nuovo codice</b> fa smettere di funzionare quello vecchio: poi va incollato di nuovo nell'estensione (Claude Desktop → Estensioni → Gestionale Open Informatica → impostazioni).</li>
+</ul>
+
+<h2>9. Password e sicurezza</h2>
+<table>
+  <tr><th style="width:26%">Cosa</th><th>A cosa serve</th></tr>
+  <tr><td>Password locale</td><td>Apre il gestionale e cifra i dati del PC e il backup. Si cambia da Impostazioni. Non si recupera.</td></tr>
+  <tr><td>Frase segreta della cassaforte</td><td>Apre le credenziali dei clienti. È separata dalla password locale.</td></tr>
+  <tr><td>Codice di collegamento di Claude</td><td>Permette solo all'estensione di Claude di leggere il gestionale. Tienilo per te come una password.</td></tr>
+  <tr><td>Permesso Gmail</td><td>Solo lettura, cifrato sul PC. Si revoca con <b>Scollega</b> o da myaccount.google.com → Sicurezza.</td></tr>
+</table>
+<p>Nessuna password viene scritta in questo manuale né nel codice del gestionale.</p>
+
+<h2>10. Problemi frequenti</h2>
+<table>
+  <tr><th style="width:34%">Problema</th><th>Soluzione</th></tr>
+  <tr><td>Il gestionale chiede la password</td><td>È normale dopo 15 minuti o alla riapertura: scrivi la password locale.</td></tr>
+  <tr><td>"Apri email" apre il nuovo Outlook o non apre niente</td><td>Serve Outlook classico. Altrimenti <b>Copia testo</b>, incolla in una nuova email e allega lo ZIP a mano.</td></tr>
+  <tr><td>Non trovo lo ZIP</td><td>È nella cartella generale delle bollette, accanto alla cartella del trimestre (per esempio <code>NOXML\2026-T4 documenti per la commercialista.zip</code>).</td></tr>
+  <tr><td>Una bolletta è finita nel trimestre sbagliato</td><td>Colonna <b>Trimestre</b> nella cartella del trimestre, oppure <b>Sposta qui</b> nei risultati della ricerca.</td></tr>
+  <tr><td>"Nessuna email nel periodo" per un fornitore</td><td>Controlla l'indirizzo in <b>Modifica elenco</b>; prova con <b>Personalizza intervallo</b> più largo.</td></tr>
+  <tr><td>La casella di posta chiede di ricollegarsi</td><td>Premi <b>Ricollega</b> nel riquadro "Casella di posta".</td></tr>
+  <tr><td>Claude cerca nella posta o nei file</td><td>Controlla che l'estensione sia attiva in Claude Desktop → Estensioni, che il gestionale sia aperto e sbloccato e che lo stato in Impostazioni → Claude Desktop sia "acceso". Comincia la frase con "Usa il gestionale:".</td></tr>
+  <tr><td>Claude dice "codice non valido"</td><td>Copia di nuovo il codice dal gestionale e incollalo nelle impostazioni dell'estensione.</td></tr>
+  <tr><td>Claude dice che la porta non è disponibile</td><td>Un altro programma usa la 47615: cambiala in Impostazioni → Claude Desktop e mettila uguale nell'estensione.</td></tr>
+  <tr><td>Backup fallito (pallino rosso)</td><td>Apri la pagina Backup: c'è il motivo. Spesso il NAS è spento o la cartella non è raggiungibile; premi <b>Prova</b> sulla destinazione.</td></tr>
+</table>
+
+</body>
+</html>
